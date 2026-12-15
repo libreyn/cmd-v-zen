@@ -1,7 +1,8 @@
 {
   "product": "CmdVZen",
   "repository": "thezensuite/cmd-v-zen",
-  "bundleID": "dev.chanjeon.CmdVZen",
+  "bundleID": "com.thezensuite.CmdVZen",
+  "sparkleSigningAccount": "dev.chanjeon.CmdVZen",
   "primaryTab": "Clipboard",
   "secondaryTab": "Privacy",
   "symbol": "copy",

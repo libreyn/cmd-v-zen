@@ -1,0 +1,31 @@
+import XCTest
+@testable import App
+
+final class BundleMigrationTests: XCTestCase {
+    func testImportIsScopedAndDoesNotUndoUserChanges() throws {
+        let source = UUID().uuidString
+        let target = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: target))
+        defer {
+            defaults.removePersistentDomain(forName: source)
+            defaults.removePersistentDomain(forName: target)
+        }
+        BundleMigration.run(defaults: defaults, source: source, target: target)
+        XCTAssertNil(defaults.object(forKey: "capture"))
+        defaults.setPersistentDomain(["capture": true, "center": true, "unrelated": "skip",
+                                      "excluded": "third.party,io.github.chanjeon-dev.BarZen",
+                                      "SUEnableAutomaticChecks": false], forName: source)
+        defaults.set(false, forKey: "center")
+        BundleMigration.run(defaults: defaults, source: source, target: target)
+        XCTAssertTrue(defaults.bool(forKey: "capture"))
+        XCTAssertFalse(defaults.bool(forKey: "center"))
+        XCTAssertEqual(defaults.object(forKey: "SUEnableAutomaticChecks") as? Bool, false)
+        XCTAssertEqual(defaults.string(forKey: "excluded"),
+                       "third.party,io.github.chanjeon-dev.BarZen,com.thezensuite.BarZen")
+        XCTAssertNil(defaults.object(forKey: "unrelated"))
+        defaults.removeObject(forKey: "capture")
+        BundleMigration.run(defaults: defaults, source: source, target: target)
+        XCTAssertNil(defaults.object(forKey: "capture"))
+        XCTAssertEqual(defaults.persistentDomain(forName: source)?["capture"] as? Bool, true)
+    }
+}

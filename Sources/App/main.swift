@@ -182,6 +182,15 @@ final class Delegate: NSObject, NSApplicationDelegate {
     }
 }
 
+if Bundle.main.bundleIdentifier == BundleMigration.current, !demo {
+    // Do not start two sets of hotkeys or two writers during a manual upgrade.
+    if NSRunningApplication.runningApplications(withBundleIdentifier: BundleMigration.previous)
+        .contains(where: { !$0.isTerminated }) {
+        NSLog("Quit the earlier version of CmdVZen before opening this version.")
+        exit(1)
+    }
+    BundleMigration.run()
+}
 let app = NSApplication.shared
 let delegate = Delegate()
 app.setActivationPolicy(.accessory)

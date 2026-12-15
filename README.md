@@ -55,7 +55,7 @@ Run `./Tests/Live/window-guard.sh` on an idle Mac from a terminal with Accessibi
 
 Run `swift test` with Xcode 15.3 or newer, then `./build.sh` to produce a native-architecture app and DMG in dist. The tests use separate named pasteboards. Run `dist/CmdVZen.app/Contents/MacOS/CmdVZen --demo` for a sample panel without clipboard capture. Demo mode skips update checks.
 
-For your own distribution, configure your own Sparkle key, bundle ID, feed and release URLs before building. The release script expects a matching private key in the login Keychain under the bundle ID. Never commit a private key.
+For your own distribution, configure your own Sparkle key, bundle ID, feed and release URLs before building. The release script expects a matching private key in the login Keychain under the configured signing account. Never commit a private key.
 
 ### Shared interface
 
@@ -64,6 +64,14 @@ Left-click opens clipboard history. Right-click or Control-click opens the menu.
 The app pins [ZenKit](https://github.com/thezensuite/zen-kit) in Swift Package Manager. Follow the [design conventions](https://github.com/thezensuite/zen-kit/blob/0.2.0/DESIGN.md) for shared controls and icon exports. Product behavior stays in this repository. See [ZenApp.json](ZenApp.json) and [the light and dark settings snapshots](Tests/References).
 
 Run `swift test` for the logic and offscreen UI tests. CI runs on macOS 15, 26 and 27. Each host renders synthetic views and compares its reviewed [reference set](https://github.com/thezensuite/zen-kit/blob/0.2.0/DESIGN.md#compatibility) when present. Run `python3 -B Tests/verify_app.py` after resolving dependencies to check metadata, the icon master and tracked text. [Device E2E](Tests/E2E.md) is separate.
+
+### Bundle migration
+
+This source uses `com.thezensuite.CmdVZen`. Quit the previous app before testing a replacement. The first launch imports missing preferences once and leaves the original domain intact. Check Accessibility and launch at login again in System Settings. macOS may require fresh approval.
+
+Existing encrypted history keeps its original directory and Keychain service. New archives use the new bundle ID. If both archives exist, recording stops instead of merging or overwriting them. Never reset the key to recover a locked archive.
+
+The signed appcast for the last public release identifies the previous bundle. Its automatic updates cannot deliver this bundle directly. Keep the existing key in Keychain. Only its account name goes in `ZenApp.json` as `sparkleSigningAccount`. A rehearsal can sign a candidate for the new ID. Publication checks the previous tag and stops on an identity change until a separate upgrade path preserves the signed feed for older installations.
 
 ### Release automation
 
