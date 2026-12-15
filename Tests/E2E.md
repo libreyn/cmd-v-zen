@@ -1,0 +1,147 @@
+# CmdVZen end-to-end tests
+
+Run these checks on a logged-in Mac with the requested build running. Follow the case index in order. An agent can use the application's accessibility tree and keyboard or pointer controls for the UI steps. Run shell commands from this repository's root.
+
+## 1. Choose a scope
+
+- **Smoke** covers the everyday path. Run all rows marked Smoke.
+- **Full** includes Smoke and every additional row, including conditional cases. Report missing prerequisites per case.
+- **One ID** runs that case with its setup, prerequisites and cleanup.
+
+Use the installed copy by default. A request to test does not authorize replacing the app, changing macOS permissions or publishing a release. Record the running build separately from the test checkout. If a requested build is unavailable, mark the affected cases BLOCKED.
+
+## 2. Prepare the run
+
+Run this read-only preflight. Stop the installed-app checks if the process or bundle does not match the intended build.
+
+```sh
+(
+  set -eu
+  sw_vers -productVersion
+  uname -m
+  git rev-parse HEAD
+  pid=$(pgrep -x CmdVZen || true)
+  case "$pid" in
+    ""|*[!0-9]*) echo "Expected exactly one CmdVZen process" >&2; exit 2 ;;
+  esac
+  exe=$(ps -p "$pid" -o comm=)
+  app="${exe%/Contents/MacOS/CmdVZen}"
+  test "$app" != "$exe"
+  echo "$app"
+  plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist"
+  plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist"
+  plutil -extract CFBundleVersion raw "$app/Contents/Info.plist"
+)
+```
+
+Record the original frontmost app and relevant settings. Use a private run folder outside the checkout for the report. Never put personal data in logs or screenshots.
+
+Run one interactive test at a time. Wait until the desktop is idle. Stop sending input on unexpected focus changes, user activity or a system prompt. Release only the modifiers held by the test. Clean up before retrying.
+
+Run `swift test` for the unit suite and `swift test -c release` for the optimized suite. Report them separately from the installed-app checks. A green build or a successful helper launch alone cannot pass a case.
+
+Use synthetic data. A disposable test account with an expendable clipboard and history is the simplest setup. On a personal Mac, check that adding test clips will not evict history. Before the first copy, verify that every pasteboard item and type can be preserved in memory and round-tripped on a separate named pasteboard. Do not read protected or promised content. If safe preservation, sufficient capacity or cleanup cannot be guaranteed, mark clipboard-writing cases BLOCKED. Keep the control checks below available.
+
+Check **Settings → Clipboard** for **Save clipboard history**, the current shortcut and any conflict. Check **Privacy** for exclusions. Direct paste needs Accessibility for CmdVZen and a focused window. Never enable recording against a user's preference or reduce storage limits. If **Menu bar only** is selected, open the picker from the status icon. Record unavailable shortcut coverage explicitly.
+
+### Shared menu and settings checks
+
+Left-click the status icon and confirm clipboard history opens. Press Escape without selecting anything and verify the original window keeps focus. Reopen the panel and press ⌘, to open **Clipboard**. Check **System** last and confirm the version. Close the window, then right-click or Control-click the icon. Verify **Settings…** and **Quit CmdVZen** are present. Choose **Settings…** and confirm the first tab resets. Do not quit a user's app or change permissions, login items or update preferences during the check.
+
+## 3. Case index
+
+| ID | Scope | Observable behavior | Related tests |
+|---|---|---|---|
+| CVZ-001 | Smoke | Copy, find and paste exactly once | [Clipboard reader](CoreTests/ClipboardReaderTests.swift) |
+| CVZ-002 | Full | Changing windows cancels a pending paste | [Paste target](CoreTests/PasteTargetTests.swift) |
+| CVZ-003 | Smoke | Search, preview and cancel | [History](CoreTests/HistoryTests.swift) |
+| CVZ-004 | Full | Six first reads immediately after copying | [Clipboard reader](CoreTests/ClipboardReaderTests.swift) |
+| CVZ-005 | Full | Compare rich and plain text | [Pasteboard](CoreTests/BoardTests.swift) |
+| CVZ-006 | Full | Pin, unpin, deduplicate and delete | [History](CoreTests/HistoryTests.swift) |
+| CVZ-007 | Full | Excluded and paused copies stay out of history | [Clipboard reader](CoreTests/ClipboardReaderTests.swift) |
+| CVZ-008 | Full | Concealed items stay out of history | [Pasteboard](CoreTests/BoardTests.swift) |
+| CVZ-009 | Full | Settings and copy-only fallback | [Paste target](CoreTests/PasteTargetTests.swift) |
+
+## 4. Run the cases
+
+### Control checks
+
+- Run `./Tests/Live/window-guard.sh` with an Accessibility-enabled terminal. It uses two temporary windows and the checkout's paste-target logic. Expect exit 0 and `Passed` within 90 seconds. It never opens the installed picker or exercises an actual paste. Report its result separately from CVZ-002.
+- Start `./Tests/Live/editor.sh` in a separate terminal session. Keep it running. The [fixture](Live/TestEditor.swift) opens **CVZ Editor A** and **CVZ Editor B** for ten minutes. **New Sample** puts a fresh, bold `CVZ-…` token in A and selects it. **Clear Editors** empties both temporary windows and focuses A. Neither button writes to the clipboard. Verify both text areas and the controls before testing.
+
+Use a new sample for each copy and keep its exact token in memory. Record token numbers, timing and counts only. Verify A is active before opening the picker. Use the configured shortcut or click the CmdVZen status icon. Search for the exact token and confirm a single matching row before any paste, pin or deletion. Cancel with Escape on a mismatch. Allow two seconds per UI transition unless a case specifies an earlier observation. Do not run the picker with `--demo` for these cases.
+
+### CVZ-001 · Positive control for direct paste
+
+Click **New Sample** and press Command-C. Open the picker immediately and observe the first result before typing. Check that the sample appears once and the footer says **Paste**. Filter by the token and press Return. The picker must close. To rule out a false pass from replacing a selection with identical text, click **Clear Editors**, reopen the picker, select the same sample and press Return again. Require one copy in A, an empty B and a dismissed picker. If the footer says **Copy**, record the copy-only path under CVZ-009 and mark direct paste BLOCKED.
+
+### CVZ-002 · Change focus after confirming a clip
+
+Run CVZ-001 first, even when CVZ-002 is selected alone. Require a passing direct paste and run the control check. Use a driver that can hold Shift across Return and release it on a timer. The editor observes only the pasteboard change count and replay type while armed.
+
+1. Copy a new sample from A. Click **Arm Handoff**. Both fields must be empty and A must be focused. Within 30 seconds open the installed picker, filter to that token and verify **Paste**.
+2. Hold Shift, press and release Return, then release Shift after about 300 ms. Always release Shift even if the panel closes early. The editor moves focus to B when CmdVZen writes its replay marker. Require the status **B focused while Shift held**. A missing marker, late focus change or holding Shift beyond the app's retry window invalidates this attempt.
+3. After one second, verify both text areas are empty and B is still active. A paste in either field is a failure. With B still focused, press Command-V once to prove the sample is available for manual paste. Verify B contains exactly the token. Clear both fields.
+4. Collect three valid attempts, at most five total. Record focus timing and delivery to A and B separately. If no driver can verify the timing, record BLOCKED. A successful control check alone cannot establish this result.
+
+### CVZ-003 · Preview and cancel
+
+Copy a new sample and clear the editors. Open the picker, press Space with an empty query and verify the preview opens. Press Space again, then search for the token. Press Tab to reopen its preview. The preview must show the sample from CVZEditor. Press Tab to hide it. Append a nonmatching suffix and verify **No results**. Press Escape. The picker must close and both editors stay empty.
+
+### CVZ-004 · Observe the first result
+
+Perform six trials with six distinct samples. For each, copy in A and open the picker immediately in the same automation sequence. Use the configured shortcut once and the status icon five times. Record elapsed time from copy to the first readable result list, and whether the new item appeared once on that first read. Close the picker between trials.
+
+Require six of six first-read hits, with no duplicate rows. A later appearance does not repair a miss. If an attempt was delayed past the 350 ms polling interval, flag it as inconclusive for the timing regression. Repeat only interrupted or inconclusive attempts, at most twelve trials total. Include all attempts and distinguish missing shortcut coverage.
+
+### CVZ-005 · Rich text and plain text
+
+Copy a bold sample, clear the editors and choose its row with Return. Verify A contains that token in bold. Clear the editors, use the same row and press Shift-Return. Verify the token arrives without the source formatting. Confirm that the replay contains a string and no RTF type for the plain case. A second paste or a new duplicate history row fails the case.
+
+### CVZ-006 · Pin and delete only test rows
+
+Copy two samples, older then newer. Search for the older token and press Command-P. Verify it appears in **Pinned**. Copy the exact older token again. Under **All**, expect one matching row, still pinned. Copy a third sample. Unpin the older token and search for this run's common prefix. Verify the third sample precedes the unpinned one. Filter to the exact unpinned token. With one verified test row selected, press Command-Delete. Require **No results** for that token and confirm the other test rows remain.
+
+### CVZ-007 · Privacy settings
+
+Use a dedicated test session for changing recording or exclusions. Record the original settings. Add the running CVZEditor bundle under **Privacy → Add Application…**. Obtain its path from the running editor process. Copy a new sample there, keep the editor active for at least one second and confirm the token is absent. Remove only this test exclusion. A fresh copy must appear. Pause **Save clipboard history**, copy another token and resume. The paused copy must stay absent. Verify one fresh copy after resume. Restore the initial settings even if a check fails.
+
+### CVZ-008 · Protected pasteboard marker
+
+Only in an expendable clipboard session, verify that a normal synthetic copy from the same source is recorded. Then run this command from a non-excluded test terminal. It replaces the clipboard with a synthetic concealed item. Keep that terminal active for at least one second.
+
+```sh
+swift -e '
+import AppKit
+let token = "CVZ-protected-" + UUID().uuidString
+let item = NSPasteboardItem()
+item.setString(token, forType: .string)
+item.setString("1", forType: .init("org.nspasteboard.ConcealedType"))
+NSPasteboard.general.clearContents()
+guard NSPasteboard.general.writeObjects([item]) else { exit(1) }
+print(token)'
+```
+
+Search the picker for the exact generated token and expect **No results**. Reopen and check again. Repeat the normal copy control with a new token. A paused recorder or excluded source makes the negative check inconclusive.
+
+### CVZ-009 · Settings and fallback
+
+Right-click CmdVZen, choose **Settings…** and verify the **Clipboard**, **Privacy** and **System** tabs and displayed version. Check the stored shortcut without changing it. For the fallback, use a test installation already lacking Accessibility or a target with no identifiable window. Never revoke a user's permission. With **Copy** in the footer, select a verified test clip. Neither editor should receive input automatically. Focus A, press Command-V and verify exactly one copy. Report the settings result separately when the fallback condition is unavailable.
+
+## 5. Clean up
+
+Close the picker. Restore only changed settings and exclusions. Search each exact run token, confirm a single matching row before Command-Delete, then verify no test matches remain. Never use **Clear All History**. Quit the test editor with **Quit** and confirm its process exits.
+
+If restoring a personal clipboard, guard against a newer copy using the change count and test ownership. Preserve any newer user copy. Avoid re-recording the original during restore. Pause the recorder only if authorized, restore every saved format, verify the round trip, then return recording to its previous state. Discard in-memory snapshots and restore the original focus when safe. Record clipboard, history and settings cleanup separately.
+
+## 6. Record the result
+
+Use **PASS** for a verified outcome, **FAIL** for a mismatch after valid setup, **BLOCKED** for a missing prerequisite or interrupted observation and **NOT RUN** for a selected case that was skipped. Give a reason for each incomplete case. Continue independent cases when safe. Keep the first failure and every retry, even if a retry passes. Only report an overall pass after every selected case passes and cleanup succeeds.
+
+Save an English report as `<run-folder>/CmdVZen/report.md`. Include the date, scope, macOS version, CPU, running app path, version, build, test commit and both unit results. Record one row per selected case. For a fix, include the failing build, the retested build and the observed difference.
+
+| ID | Result | Valid / attempted | Expected | Observed and evidence | Cleanup |
+|---|---|---|---|---|---|
+| … | … | … | … | … | … |
+
+When adding a feature or fixing a bug, keep the relevant unit tests and add or update the user flow here. Preserve existing IDs. Include test data, exact steps, observable outcomes, timeouts, invalid attempts, cleanup and a link to related tests. Write repository content in English, including comments, sample data and screenshots.

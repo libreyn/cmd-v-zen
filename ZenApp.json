@@ -1,0 +1,16 @@
+{
+  "product": "CmdVZen",
+  "repository": "libreyn/cmd-v-zen",
+  "bundleID": "dev.chanjeon.CmdVZen",
+  "primaryTab": "Clipboard",
+  "secondaryTab": "Privacy",
+  "symbol": "copy",
+  "minimumSystem": "14.0",
+  "capabilities": [
+    "login",
+    "accessibility",
+    "updates",
+    "globalShortcut"
+  ],
+  "shortcut": "⇧⌘V"
+}

@@ -1,0 +1,7 @@
+{
+  "shapes": [
+    { "ink": "secondary", "rect": [398, 396, 360, 376], "radius": 82 },
+    { "ink": "cutout", "rect": [220, 208, 450, 466], "radius": 127 },
+    { "ink": "primary", "rect": [266, 252, 358, 376], "radius": 82 }
+  ]
+}
