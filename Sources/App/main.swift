@@ -154,7 +154,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
                 if attempts > 0 { self.paste(destination, count, attempts: attempts - 1) }
                 return
             }
-            guard AXIsProcessTrusted(), destination.windowStillFocused, app.isActive,
+            guard destination.canPaste(), app.isActive,
                   NSPasteboard.general.changeCount == count else { return }
             for down in [true, false] {
                 let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: down)

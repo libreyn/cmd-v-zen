@@ -1,3 +1,4 @@
+import ZenCompatibility
 import AppKit
 
 // Keep a window reference, never a document title or any selected text.
@@ -16,15 +17,16 @@ struct PasteTarget {
 
     static func capture(_ app: NSRunningApplication?) -> PasteTarget? {
         guard let app, app.processIdentifier != getpid(), app.isActive,
-              AXIsProcessTrusted() else { return nil }
+              ZenPermissions.live.isTrusted else { return nil }
         let root = AXUIElementCreateApplication(app.processIdentifier)
-        AXUIElementSetMessagingTimeout(root, 0.1)
+        guard ZenAX.setTimeout(0.1, on: root) == .success else { return nil }
         return PasteTarget(app: app) {
-            var raw: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(root, kAXFocusedWindowAttribute as CFString, &raw) == .success,
-                  let raw, CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
-            return (raw as! AXUIElement)
+            ZenAX.element(root, kAXFocusedWindowAttribute)
         }
+    }
+
+    func canPaste(using permissions: ZenPermissions = .live) -> Bool {
+        permissions.isTrusted && windowStillFocused
     }
 
     var windowStillFocused: Bool {
