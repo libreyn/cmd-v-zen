@@ -8,6 +8,7 @@ final class HistoryTests: XCTestCase {
             XCTAssertFalse(History.allowed(types: ["public.utf8-plain-text", "org.nspasteboard." + t], bundle: "a", excluded: []))
         }
         XCTAssertFalse(History.allowed(types: ["org.clipboardzen.replay"], bundle: "a", excluded: []))
+        XCTAssertFalse(History.allowed(types: ["com.thezensuite.CmdVZen.replay"], bundle: "a", excluded: []))
     }
     func testExclusions() {
         XCTAssertFalse(History.allowed(types: [], bundle: "password", excluded: ["password"]))

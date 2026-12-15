@@ -96,7 +96,9 @@ final class TestEditor: NSObject {
                 return
             }
             guard board.changeCount != before,
-                  board.types?.contains(.init("org.clipboardzen.replay")) == true else { return }
+                  board.types?.contains(where: {
+                      $0.rawValue == "com.thezensuite.cmdvzen.replay" || $0.rawValue == "org.clipboardzen.replay"
+                  }) == true else { return }
             timer.invalidate()
             focus(1)
             status.stringValue = windows[1].isMainWindow && NSEvent.modifierFlags.contains(.shift)

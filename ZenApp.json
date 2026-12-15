@@ -1,6 +1,6 @@
 {
   "product": "CmdVZen",
-  "repository": "libreyn/cmd-v-zen",
+  "repository": "thezensuite/cmd-v-zen",
   "bundleID": "dev.chanjeon.CmdVZen",
   "primaryTab": "Clipboard",
   "secondaryTab": "Privacy",

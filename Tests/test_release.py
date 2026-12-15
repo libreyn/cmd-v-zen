@@ -1,6 +1,7 @@
 """Exercise the release path without using a real key, display or GitHub account."""
 
 import hashlib
+import json
 from pathlib import Path
 import plistlib
 import sys
@@ -28,6 +29,15 @@ class ReleaseTests(unittest.TestCase):
         self.tag = "v" + self.version
         self.out = self.root / "dist/releases/candidate"
         self.out.mkdir(parents=True)
+
+    def test_update_identity(self):
+        spec = json.loads((r.ROOT / "ZenApp.json").read_text())
+        self.assertEqual(spec["repository"], r.REPO)
+        self.assertEqual(spec["bundleID"], self.original["CFBundleIdentifier"])
+        self.assertEqual(self.original["SUFeedURL"], r.BASE + "/releases/latest/download/appcast.xml")
+        self.assertIn(r.BASE + "/releases/download/v$version", (r.ROOT / "sign-release.sh").read_text())
+        self.assertEqual(self.original["CFBundleIdentifier"], "dev.chanjeon.CmdVZen")
+        self.assertEqual(self.original["SUPublicEDKey"], "89NcZn3DP8VsS7xpusNxZi8Kjx6nlfKrELkvd22MbrI=")
 
     def test_stable_versions_only(self):
         for request, expected in [("patch", "1.9.10"), ("minor", "1.10.0"),

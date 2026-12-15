@@ -16,7 +16,7 @@ import xml.etree.ElementTree as ET
 
 
 APP = "CmdVZen"
-REPO = "libreyn/cmd-v-zen"
+REPO = "thezensuite/cmd-v-zen"
 UNIVERSAL = False
 ROOT = Path(__file__).resolve().parent
 BASE = f"https://github.com/{REPO}"

@@ -6,7 +6,7 @@ import History
 struct Vault {
     let location: URL
     let key: SymmetricKey
-    private let writer = DispatchQueue(label: "history.writer", qos: .utility)
+    private let writer = DispatchQueue(label: "com.thezensuite.CmdVZen.history.writer", qos: .utility)
 
     init() throws {
         let id = Bundle.main.bundleIdentifier!
