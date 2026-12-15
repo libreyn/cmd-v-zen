@@ -1,5 +1,6 @@
 {
   "product": "CmdVZen",
+  "module": "ClipboardModule",
   "repository": "thezensuite/cmd-v-zen",
   "bundleID": "com.thezensuite.CmdVZen",
   "sparkleSigningAccount": "dev.chanjeon.CmdVZen",

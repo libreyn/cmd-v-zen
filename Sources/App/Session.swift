@@ -1,3 +1,4 @@
+import ZenModule
 import ZenSystem
 import ZenUI
 import SwiftUI
@@ -5,51 +6,67 @@ import Carbon
 import History
 
 final class Panel: ZenPanel {
+    var demo = false
     override func resignKey() {
         super.resignKey()
         if !demo { orderOut(nil) }
     }
 }
 
-final class Delegate: NSObject, NSApplicationDelegate {
-    let model = Model()
-    @MainActor lazy var services = demo ? ZenServices(previewLogin: .off, trusted: false, updates: .unavailable) : ZenServices()
+@MainActor
+final class Delegate: NSObject, ZenSession {
+    let model: Model
+    let context: ZenModuleContext
+    private var services: ZenServices { context.services }
+    private var demo: Bool { model.demo }
+    private var handler: ZenHotKeyHandler?
+    private var monitor: Any?
+    private var timer: Timer?
+    private var active = false
+    private let product = "CmdVZen"
+
+    init(context: ZenModuleContext) {
+        self.context = context
+        let fixture = context.standalone && CommandLine.arguments.contains("--demo")
+        model = Model(defaults: fixture ? nil : context.defaults, storageID: context.storageID, demo: fixture)
+    }
+
     var item: NSStatusItem!
     var panel: Panel!
     var window: NSWindow?
     var target: PasteTarget?
     var hot: ZenShortcut?
-    private var handlerInstalled = false
     var anchor = NSPoint.zero
 
-    func applicationDidFinishLaunching(_ note: Notification) {
-        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        ZenStatusMenu.configure(item, product: product, fallback: "doc.on.doc.fill",
-                                target: self, action: #selector(clicked))
+    func start() {
+        active = true
+        if context.standalone {
+            item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+            ZenStatusMenu.configure(item, product: product, fallback: "doc.on.doc.fill",
+                                    target: self, action: #selector(clicked))
+        }
         panel = Panel()
+        panel.demo = demo
         panel.isFloatingPanel = true
         if !demo { panel.sharingType = .none }
         model.choose = { [weak self] in self?.choose($0, plain: $1) }
         model.settings = { [weak self] in self?.settings() }
         model.resize = { [weak self] in self?.resize() }
         model.refreshShortcut = { [weak self] in self?.register() }
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] in self?.key($0) == true ? nil : $0 }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] in self?.key($0) == true ? nil : $0 }
         if demo {
             seed()
             toggle()
             return
         }
-        var event = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        handlerInstalled = InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
-            guard ZenShortcut.pressedID(event, signature: 0x5A454E56) == 1 else { return OSStatus(eventNotHandledErr) }
-            DispatchQueue.main.async { (NSApp.delegate as? Delegate)?.toggle() }
-            return noErr
-        }, 1, &event, nil, nil) == noErr
-        services.start()
+        handler = ZenHotKeyHandler(signature: 0x5A454E56) { [weak self] id in
+            guard id == 1 else { return }
+            DispatchQueue.main.async { [weak self] in self?.toggle() }
+        }
         register()
         model.start()
-        Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in self?.model.poll() }
-        if !model.capture || model.shortcutError { settings() }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in self?.model.poll() }
+        if context.standalone && (!model.capture || model.shortcutError) { settings() }
     }
 
     func register() {
@@ -57,7 +74,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
         model.shortcutError = false
         guard (0...2).contains(model.shortcut), !demo else { return }
         let mods = [cmdKey | shiftKey, cmdKey | optionKey, controlKey | optionKey][model.shortcut]
-        if handlerInstalled {
+        if handler != nil {
             hot = ZenShortcut(keyCode: kVK_ANSI_V, modifiers: UInt32(mods), signature: 0x5A454E56)
         }
         model.shortcutError = hot == nil
@@ -75,15 +92,17 @@ final class Delegate: NSObject, NSApplicationDelegate {
     @MainActor @objc func settings() {
         panel.orderOut(nil)
         target = nil
+        if let request = context.requestSettings { request(); return }
         window?.close()
         let newWindow = ZenSettingsWindow.make(product: product) {
-            Settings(model: model, services: services)
+            settingsView()
         }
         window = newWindow
         ZenSettingsWindow.show(newWindow)
     }
 
     func toggle() {
+        guard active else { return }
         if panel.isVisible { panel.orderOut(nil); return }
         let front = NSWorkspace.shared.frontmostApplication
         target = demo ? nil : PasteTarget.capture(front)
@@ -149,7 +168,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     func paste(_ destination: PasteTarget, _ count: Int, attempts: Int) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.055) {
             let app = destination.app
-            guard app.isActive, !self.panel.isVisible, NSPasteboard.general.changeCount == count else { return }
+            guard self.active, app.isActive, !self.panel.isVisible, NSPasteboard.general.changeCount == count else { return }
             if !NSEvent.modifierFlags.intersection([.shift, .option, .control, .command]).isEmpty {
                 if attempts > 0 { self.paste(destination, count, attempts: attempts - 1) }
                 return
@@ -163,7 +182,30 @@ final class Delegate: NSObject, NSApplicationDelegate {
             }
         }
     }
-    func applicationWillTerminate(_ notification: Notification) { model.finish() }
+
+    func presentFeature() { toggle() }
+
+    func settingsView() -> AnyView {
+        context.settings(Settings(model: model, services: services))
+    }
+
+    func stop() async {
+        active = false
+        timer?.invalidate()
+        timer = nil
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        hot = nil
+        handler = nil
+        target = nil
+        window?.close()
+        window = nil
+        panel.orderOut(nil)
+        panel.contentView = nil
+        if let item { NSStatusBar.system.removeStatusItem(item) }
+        item = nil
+        model.finish()
+    }
 
     func seed() {
         let samples: [(String, String, String, Kind)] = [
@@ -181,18 +223,3 @@ final class Delegate: NSObject, NSApplicationDelegate {
         }
     }
 }
-
-if Bundle.main.bundleIdentifier == BundleMigration.current, !demo {
-    // Do not start two sets of hotkeys or two writers during a manual upgrade.
-    if NSRunningApplication.runningApplications(withBundleIdentifier: BundleMigration.previous)
-        .contains(where: { !$0.isTerminated }) {
-        NSLog("Quit the earlier version of CmdVZen before opening this version.")
-        exit(1)
-    }
-    BundleMigration.run()
-}
-let app = NSApplication.shared
-let delegate = Delegate()
-app.setActivationPolicy(.accessory)
-app.delegate = delegate
-app.run()
