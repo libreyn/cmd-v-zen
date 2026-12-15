@@ -41,7 +41,14 @@ jobs:
         run: python3 -B Tests/test_release.py
       - run: swift test
       - run: swift test -c release
-      - run: swift build -c release
+      - name: Build and verify the native app and disk image
+        run: |
+          ./build.sh
+          cd dist
+          arch=$(uname -m)
+          lipo -archs CmdVZen.app/Contents/MacOS/CmdVZen | tr ' ' '\n' | grep -Fx "$arch"
+          version=$(plutil -extract CFBundleShortVersionString raw CmdVZen.app/Contents/Info.plist)
+          LC_ALL=C shasum -a 256 -c "CmdVZen-$version-$arch.dmg.sha256"
       - name: Save synthetic UI renders for review
         if: always()
         uses: actions/upload-artifact@v6
