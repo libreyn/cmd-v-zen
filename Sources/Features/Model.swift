@@ -6,26 +6,27 @@ let product = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? Strin
 let demo = CommandLine.arguments.contains("--demo")
 
 final class Model: ObservableObject {
-    @Published var capture = UserDefaults.standard.object(forKey: "capture") as? Bool ?? false {
-        didSet { if !demo { UserDefaults.standard.set(capture, forKey: "capture") } }
+    private let defaults: UserDefaults?
+    @Published var capture: Bool {
+        didSet { if !demo { defaults?.set(capture, forKey: "capture") } }
     }
-    @Published var days = UserDefaults.standard.object(forKey: "days") as? Int ?? 7 {
-        didSet { if !demo { UserDefaults.standard.set(days, forKey: "days") } }
+    @Published var days: Int {
+        didSet { if !demo { defaults?.set(days, forKey: "days") } }
     }
-    @Published var limit = UserDefaults.standard.object(forKey: "limit") as? Int ?? 200 {
-        didSet { if !demo { UserDefaults.standard.set(limit, forKey: "limit") } }
+    @Published var limit: Int {
+        didSet { if !demo { defaults?.set(limit, forKey: "limit") } }
     }
-    @Published var size = UserDefaults.standard.object(forKey: "size") as? Int ?? 50 {
-        didSet { if !demo { UserDefaults.standard.set(size, forKey: "size") } }
+    @Published var size: Int {
+        didSet { if !demo { defaults?.set(size, forKey: "size") } }
     }
-    @Published var center = UserDefaults.standard.object(forKey: "center") as? Bool ?? false {
-        didSet { if !demo { UserDefaults.standard.set(center, forKey: "center") } }
+    @Published var center: Bool {
+        didSet { if !demo { defaults?.set(center, forKey: "center") } }
     }
-    @Published var shortcut = UserDefaults.standard.object(forKey: "shortcut") as? Int ?? 0 {
-        didSet { if !demo { UserDefaults.standard.set(shortcut, forKey: "shortcut") } }
+    @Published var shortcut: Int {
+        didSet { if !demo { defaults?.set(shortcut, forKey: "shortcut") } }
     }
-    @Published var excluded = UserDefaults.standard.object(forKey: "excluded") as? String ?? "com.apple.Passwords,com.apple.keychainaccess,com.agilebits.onepassword7,com.1password.1password,com.bitwarden.desktop" {
-        didSet { if !demo { UserDefaults.standard.set(excluded, forKey: "excluded") } }
+    @Published var excluded: String {
+        didSet { if !demo { defaults?.set(excluded, forKey: "excluded") } }
     }
     @Published var history = History()
     @Published var query = ""
@@ -50,6 +51,19 @@ final class Model: ObservableObject {
     private var reader: ClipboardReader?
     private var saveTimer: Timer?
     private var lastPrune = Date()
+
+    // Passing nil gives offscreen fixtures the first-launch values without touching user preferences.
+    init(defaults: UserDefaults? = .standard) {
+        self.defaults = defaults
+        capture = defaults?.object(forKey: "capture") as? Bool ?? false
+        days = defaults?.object(forKey: "days") as? Int ?? 7
+        limit = defaults?.object(forKey: "limit") as? Int ?? 200
+        size = defaults?.object(forKey: "size") as? Int ?? 50
+        center = defaults?.object(forKey: "center") as? Bool ?? false
+        shortcut = defaults?.object(forKey: "shortcut") as? Int ?? 0
+        excluded = defaults?.object(forKey: "excluded") as? String ??
+            "com.apple.Passwords,com.apple.keychainaccess,com.agilebits.onepassword7,com.1password.1password,com.bitwarden.desktop"
+    }
 
     func start() {
         guard !demo else { return }
