@@ -9,9 +9,15 @@
 
 [Latest release and downloads](https://github.com/thezensuite/cmd-v-zen/releases/latest)
 
-**Previous bundle ID**
+**Upgrading from v0.3.1 or earlier?** Quit CmdVZen and install the latest notarized DMG manually once. The new bundle ID uses a separate signed update feed. Check Accessibility and login settings after launch. If macOS prompts for Keychain access, confirm the app identity before allowing it to open your existing encrypted history.
+
+<details>
+<summary>Last release with the previous bundle ID</summary>
+
 
 [Download CmdVZen 0.3.1](https://github.com/thezensuite/cmd-v-zen/releases/download/v0.3.1/CmdVZen-0.3.1-arm64.dmg) · [SHA-256](https://github.com/thezensuite/cmd-v-zen/releases/download/v0.3.1/CmdVZen-0.3.1-arm64.dmg.sha256) · [Releases](https://github.com/thezensuite/cmd-v-zen/releases)
+
+</details>
 
 Releases through v0.3.1 are ad hoc signed and have not been notarized by Apple. If macOS blocks one of those downloads, review the app in System Settings → Privacy & Security after the first launch attempt. Only use Open Anyway if you trust the source. macOS may ask you to grant Accessibility or Keychain access again after an update.
 
