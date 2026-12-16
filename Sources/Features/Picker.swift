@@ -36,7 +36,7 @@ struct ClipPicker: View {
                     ForEach(["All"] + Kind.allCases.map(\.rawValue) + ["Pinned"], id: \.self) { Text($0) }
                 }.pickerStyle(.segmented).labelsHidden()
                     .onChange(of: model.filter) { model.selected = nil; focus = true }
-                if !model.capture && !demo {
+                if !model.capture && !model.demo {
                     Button("Recording paused · Open settings", action: model.settings).foregroundStyle(.orange)
                 }
                 let clips = model.results

@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import App
+@testable import ClipboardModule
 
 final class ClipboardReaderTests: XCTestCase {
     private let board = NSPasteboard.withUniqueName()

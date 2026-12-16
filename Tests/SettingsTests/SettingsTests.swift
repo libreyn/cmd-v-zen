@@ -4,7 +4,7 @@ import XCTest
 import ZenSnapshots
 import ZenSystem
 import ZenUI
-@testable import App
+@testable import ClipboardModule
 
 final class SettingsTests: XCTestCase {
     func testRevocationCancelsPendingPasteBeforeWindowRead() throws {
