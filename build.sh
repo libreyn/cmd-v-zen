@@ -2,11 +2,23 @@
 set -euo pipefail
 export LC_ALL=C
 cd "$(dirname "$0")"
+mode=${1:-dev}
+out=dist
+case "$mode" in
+    dev) if [[ $# -gt 0 ]]; then unset SIGN_IDENTITY; fi ;;
+    release)
+        [[ "$(uname -m)" == arm64 ]] || { echo "Release on Apple silicon" >&2; exit 1; }
+        ./notarize.sh check
+        out=dist/release
+        ;;
+    *) echo "Usage: ./build.sh [dev|release]" >&2; exit 2 ;;
+esac
+mkdir -p "$out"
 name=CmdVZen
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 app="$stage/image/$name.app"
-mkdir -p "$app/Contents/"{MacOS,Resources} "$stage/AppIcon.iconset" dist
+mkdir -p "$app/Contents/"{MacOS,Resources} "$stage/AppIcon.iconset"
 cp Info.plist "$app/Contents"
 swift build -c release
 cp "$(swift build -c release --show-bin-path)/$name" "$app/Contents/MacOS/$name"
@@ -25,14 +37,21 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns "$stage/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
 xattr -cr "$app"
-codesign --force --sign "${SIGN_IDENTITY:--}" "$app"
-codesign --verify --deep --strict "$app"
+if [[ "$mode" == release ]]; then
+    ./notarize.sh sign-app "$app"
+else
+    codesign --force --sign "${SIGN_IDENTITY:--}" "$app"
+    codesign --verify --deep --strict "$app"
+fi
 ln -s /Applications "$stage/image/Applications"
 version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
 name="CmdVZen-$version-$(uname -m).dmg"
 hdiutil create -quiet -volname CmdVZen -srcfolder "$stage/image" -format UDZO "$stage/$name"
+if [[ "$mode" == release ]]; then
+    ./notarize.sh submit "$stage/$name"
+fi
 hdiutil verify -quiet "$stage/$name"
-mv "$stage/$name" dist/
-if [[ -e dist/CmdVZen.app ]]; then mv dist/CmdVZen.app "$stage/old.app"; fi
-mv "$app" dist/
-(cd dist && shasum -a 256 "$name" > "$name.sha256")
+mv "$stage/$name" "$out/"
+if [[ -e "$out/CmdVZen.app" ]]; then mv "$out/CmdVZen.app" "$stage/old.app"; fi
+mv "$app" "$out/"
+(cd "$out" && shasum -a 256 "$name" > "$name.sha256")
