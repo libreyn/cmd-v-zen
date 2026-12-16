@@ -1,5 +1,5 @@
 import XCTest
-@testable import App
+@testable import ClipboardModule
 
 final class BundleMigrationTests: XCTestCase {
     func testImportIsScopedAndDoesNotUndoUserChanges() throws {

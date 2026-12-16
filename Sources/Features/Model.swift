@@ -2,30 +2,31 @@ import AppKit
 import SwiftUI
 import History
 
-let product = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "CmdVZen"
-let demo = CommandLine.arguments.contains("--demo")
-
 final class Model: ObservableObject {
-    @Published var capture = UserDefaults.standard.object(forKey: "capture") as? Bool ?? false {
-        didSet { if !demo { UserDefaults.standard.set(capture, forKey: "capture") } }
+    let demo: Bool
+    private let storageID: String?
+    private var finished = false
+    private let defaults: UserDefaults?
+    @Published var capture: Bool {
+        didSet { if !demo && !finished { defaults?.set(capture, forKey: "capture") } }
     }
-    @Published var days = UserDefaults.standard.object(forKey: "days") as? Int ?? 7 {
-        didSet { if !demo { UserDefaults.standard.set(days, forKey: "days") } }
+    @Published var days: Int {
+        didSet { if !demo && !finished { defaults?.set(days, forKey: "days") } }
     }
-    @Published var limit = UserDefaults.standard.object(forKey: "limit") as? Int ?? 200 {
-        didSet { if !demo { UserDefaults.standard.set(limit, forKey: "limit") } }
+    @Published var limit: Int {
+        didSet { if !demo && !finished { defaults?.set(limit, forKey: "limit") } }
     }
-    @Published var size = UserDefaults.standard.object(forKey: "size") as? Int ?? 50 {
-        didSet { if !demo { UserDefaults.standard.set(size, forKey: "size") } }
+    @Published var size: Int {
+        didSet { if !demo && !finished { defaults?.set(size, forKey: "size") } }
     }
-    @Published var center = UserDefaults.standard.object(forKey: "center") as? Bool ?? false {
-        didSet { if !demo { UserDefaults.standard.set(center, forKey: "center") } }
+    @Published var center: Bool {
+        didSet { if !demo && !finished { defaults?.set(center, forKey: "center") } }
     }
-    @Published var shortcut = UserDefaults.standard.object(forKey: "shortcut") as? Int ?? 0 {
-        didSet { if !demo { UserDefaults.standard.set(shortcut, forKey: "shortcut") } }
+    @Published var shortcut: Int {
+        didSet { if !demo && !finished { defaults?.set(shortcut, forKey: "shortcut") } }
     }
-    @Published var excluded = UserDefaults.standard.object(forKey: "excluded") as? String ?? "com.apple.Passwords,com.apple.keychainaccess,com.agilebits.onepassword7,com.1password.1password,com.bitwarden.desktop" {
-        didSet { if !demo { UserDefaults.standard.set(excluded, forKey: "excluded") } }
+    @Published var excluded: String {
+        didSet { if !demo && !finished { defaults?.set(excluded, forKey: "excluded") } }
     }
     @Published var history = History()
     @Published var query = ""
@@ -51,13 +52,29 @@ final class Model: ObservableObject {
     private var saveTimer: Timer?
     private var lastPrune = Date()
 
+    // Passing nil gives offscreen fixtures the first-launch values without touching user preferences.
+    init(defaults: UserDefaults? = .standard, storageID: String? = Bundle.main.bundleIdentifier,
+         demo: Bool = false) {
+        self.demo = demo
+        self.storageID = storageID
+        self.defaults = defaults
+        capture = defaults?.object(forKey: "capture") as? Bool ?? false
+        days = defaults?.object(forKey: "days") as? Int ?? 7
+        limit = defaults?.object(forKey: "limit") as? Int ?? 200
+        size = defaults?.object(forKey: "size") as? Int ?? 50
+        center = defaults?.object(forKey: "center") as? Bool ?? false
+        shortcut = defaults?.object(forKey: "shortcut") as? Int ?? 0
+        excluded = defaults?.object(forKey: "excluded") as? String ??
+            "com.apple.Passwords,com.apple.keychainaccess,com.agilebits.onepassword7,com.1password.1password,com.bitwarden.desktop"
+    }
+
     func start() {
-        guard !demo else { return }
+        guard !finished, !demo else { return }
         guard capture else { reader = nil; return }
         reader = ClipboardReader(.general)
         if vault == nil {
             do {
-                let v = try Vault()
+                let v = try Vault(storageID: storageID)
                 history = try v.load()
                 vault = v
                 commit()
@@ -69,7 +86,7 @@ final class Model: ObservableObject {
     }
 
     func poll(from source: NSRunningApplication? = nil) {
-        guard !demo, capture, vault != nil else { return }
+        guard !finished, !demo, capture, vault != nil else { return }
         if Date().timeIntervalSince(lastPrune) > 3600 { commit() }
         let app = source ?? NSWorkspace.shared.frontmostApplication
         guard let clip = reader?.take(source: app?.localizedName, bundle: app?.bundleIdentifier,
@@ -79,6 +96,7 @@ final class Model: ObservableObject {
     }
 
     func commit() {
+        guard !finished else { return }
         lastPrune = Date()
         history.prune(days: days, count: limit, bytes: size * 1024 * 1024)
         saveTimer?.invalidate()
@@ -88,15 +106,32 @@ final class Model: ObservableObject {
 
     func save() {
         vault?.save(history) { [weak self] in
+            guard self?.finished == false else { return }
             self?.capture = false
             self?.message = "Saving failed. Recording paused. Check disk space."
         }
     }
-    func finish() { if saveTimer?.isValid == true { save() }; vault?.flush() }
+    func finish() {
+        finished = true
+        reader = nil
+        if saveTimer?.isValid == true { save() }
+        saveTimer?.invalidate()
+        saveTimer = nil
+        vault?.flush()
+        vault = nil
+        history = History()
+        query = ""
+        selected = nil
+        refreshShortcut = {}
+        settings = {}
+        choose = { _, _ in }
+        resize = {}
+    }
     func clear() {
+        guard !finished else { return }
         if vault == nil && !demo {
             do {
-                let v = try Vault()
+                let v = try Vault(storageID: storageID)
                 _ = try v.load()
                 vault = v
             } catch { message = "Could not unlock history to clear it."; return }

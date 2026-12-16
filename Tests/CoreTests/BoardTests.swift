@@ -1,7 +1,7 @@
 import XCTest
 import AppKit
 import History
-@testable import App
+@testable import ClipboardModule
 
 final class BoardTests: XCTestCase {
     let board = NSPasteboard.withUniqueName()

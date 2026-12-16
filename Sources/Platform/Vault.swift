@@ -8,8 +8,8 @@ struct Vault {
     let key: SymmetricKey
     private let writer = DispatchQueue(label: "com.thezensuite.CmdVZen.history.writer", qos: .utility)
 
-    init() throws {
-        guard let id = Bundle.main.bundleIdentifier else { throw CocoaError(.fileReadUnknown) }
+    init(storageID: String? = Bundle.main.bundleIdentifier) throws {
+        guard let id = storageID else { throw CocoaError(.fileReadUnknown) }
         let root = try FileManager.default.url(for: .applicationSupportDirectory,
             in: .userDomainMask, appropriateFor: nil, create: true)
         try self.init(root: root, bundle: id, resolveKey: Self.keychainKey)

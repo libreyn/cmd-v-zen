@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import App
+@testable import ClipboardModule
 
 final class PasteTargetTests: XCTestCase {
     // Distinct opaque AX handles model window identity without querying user apps.

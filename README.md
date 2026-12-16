@@ -9,11 +9,17 @@
 
 [Latest release and downloads](https://github.com/thezensuite/cmd-v-zen/releases/latest)
 
-**Previous bundle ID**
+**Upgrading from v0.3.1 or earlier?** Quit CmdVZen and install the latest notarized DMG manually once. The new bundle ID uses a separate signed update feed. Check Accessibility and login settings after launch. If macOS prompts for Keychain access, confirm the app identity before allowing it to open your existing encrypted history.
+
+<details>
+<summary>Last release with the previous bundle ID</summary>
+
 
 [Download CmdVZen 0.3.1](https://github.com/thezensuite/cmd-v-zen/releases/download/v0.3.1/CmdVZen-0.3.1-arm64.dmg) · [SHA-256](https://github.com/thezensuite/cmd-v-zen/releases/download/v0.3.1/CmdVZen-0.3.1-arm64.dmg.sha256) · [Releases](https://github.com/thezensuite/cmd-v-zen/releases)
 
-The app is ad hoc signed and has not been notarized by Apple. If macOS blocks a verified download, review the app in System Settings → Privacy & Security after the first launch attempt. Only use Open Anyway if you trust the source. macOS may ask you to grant Accessibility or Keychain access again after an update.
+</details>
+
+Releases through v0.3.1 are ad hoc signed and have not been notarized by Apple. If macOS blocks one of those downloads, review the app in System Settings → Privacy & Security after the first launch attempt. Only use Open Anyway if you trust the source. macOS may ask you to grant Accessibility or Keychain access again after an update.
 
 ## Get started
 
@@ -65,9 +71,9 @@ For your own distribution, configure your own Sparkle key, bundle ID, feed and r
 
 Left-click opens clipboard history. Right-click or Control-click opens the menu. Press ⌘, from the panel or choose **Settings…**. Each settings session starts on **Clipboard** and ends with **System**. Press Escape to dismiss the panel without selecting anything.
 
-The app pins [ZenKit](https://github.com/thezensuite/zen-kit) in Swift Package Manager. Follow the [design conventions](https://github.com/thezensuite/zen-kit/blob/0.2.0/DESIGN.md) for shared controls and icon exports. Product behavior stays in this repository. See [ZenApp.json](ZenApp.json) and [the light and dark settings snapshots](Tests/References).
+The app pins [ZenKit](https://github.com/thezensuite/zen-kit) in Swift Package Manager. Follow the [design conventions](https://github.com/thezensuite/zen-kit/blob/ecd4b0d5fe8db76eda55b4eb88c61ca8e301ee9b/DESIGN.md) for shared controls and icon exports. Product behavior stays in this repository. See [ZenApp.json](ZenApp.json) and [the light and dark settings snapshots](Tests/References).
 
-Run `swift test` for the logic and offscreen UI tests. CI runs on macOS 15, 26 and 27. Each host renders synthetic views and compares its reviewed [reference set](https://github.com/thezensuite/zen-kit/blob/0.2.0/DESIGN.md#compatibility) when present. Run `python3 -B Tests/verify_app.py` after resolving dependencies to check metadata, the icon master and tracked text. [Device E2E](Tests/E2E.md) is separate.
+Run `swift test` for the logic and offscreen UI tests. CI runs on macOS 15, 26 and 27. Each host renders synthetic views and compares its reviewed [reference set](https://github.com/thezensuite/zen-kit/blob/ecd4b0d5fe8db76eda55b4eb88c61ca8e301ee9b/DESIGN.md#compatibility) when present. Run `python3 -B Tests/verify_app.py` after resolving dependencies to check metadata, the icon master and tracked text. [Device E2E](Tests/E2E.md) is separate.
 
 ### Bundle migration
 
@@ -79,7 +85,9 @@ Existing installations use the original signed feed and bundle ID. Quit the olde
 
 ### Release automation
 
-See the [release guide](ci/README.md) for signing credentials, a manual rehearsal, activation and recovery. After activation a protected main push can publish a patch following the build matrix, notarization, Sparkle verification and GitHub draft checks. A manual rehearsal never publishes. Use `./release.py patch` for a local development rehearsal. The older local publication path requires direct branch updates and is incompatible with protected main.
+A protected push to `main` runs the [release workflow](ci/README.md). It builds a patch from the latest public tag, signs and notarizes the app and disk image, verifies both update channels and checks the uploaded draft before publication. Use the manual signing rehearsal in the guide to exercise the same pipeline without publishing.
+
+For a local rehearsal, run `./release.py patch` on a clean feature branch with the existing Sparkle key. To submit a local candidate to Apple without publishing, set `SIGN_IDENTITY` to the full Developer ID Application identity and `NOTARY_PROFILE` to the name of a local notarytool Keychain profile, then run `./release.py patch --notarize`. The script verifies the stapled DMG before generating the checksum and Sparkle signatures. Keep local artifacts in `dist/releases/`. The legacy local publication command requires direct branch updates and is incompatible with protected main.
 
 ## License
 
@@ -90,3 +98,12 @@ For the corresponding source, open the [release for your version](https://github
 ---
 
 Part of [Zen Suite](https://github.com/thezensuite).
+
+## Standalone app and library
+
+The CmdVZen executable and an embedding host use the same ClipboardModule library product.
+Import ClipboardModule and ZenModule, then register ClipboardModule() with ZenModuleHost.
+Registration is inert. Start shared services once in the host, enable the module explicitly,
+and await disable or shutdown before discarding it. Embedded settings use an isolated domain.
+The standalone launcher retains the existing app identity, updater and settings.
+Use the full ZenKit revision in Package.swift across all feature dependencies until the module API is tagged.
