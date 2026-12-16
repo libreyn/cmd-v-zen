@@ -8,6 +8,9 @@ struct Settings: View {
     @ObservedObject var model: Model
     @ObservedObject var services: ZenServices
     var initial: ZenSection = .primary
+    var applicationName: (String) -> String? = { id in
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)?.deletingPathExtension().lastPathComponent
+    }
     @State var confirm = false
 
     var body: some View {
@@ -66,8 +69,7 @@ struct Settings: View {
         Section {
             ForEach(model.excludedIDs, id: \.self) { id in
                 HStack {
-                    let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
-                    Text(url?.deletingPathExtension().lastPathComponent ?? id).lineLimit(1)
+                    Text(applicationName(id) ?? id).lineLimit(1)
                     Spacer()
                     Button { model.excluded = model.excludedIDs.filter { $0 != id }.joined(separator: ",") } label: {
                         Image(systemName: "minus.circle")
