@@ -9,7 +9,7 @@
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>dev.chanjeon.CmdVZen</string>
+	<string>com.thezensuite.CmdVZen</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright (c) 2026 Chan Mok Jeon · GPL-3.0-only</string>
 	<key>CFBundleName</key>
@@ -33,7 +33,7 @@
 	<key>SUEnableSystemProfiling</key>
 	<false/>
 	<key>SUFeedURL</key>
-	<string>https://github.com/libreyn/cmd-v-zen/releases/latest/download/appcast.xml</string>
+	<string>https://github.com/thezensuite/cmd-v-zen/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>89NcZn3DP8VsS7xpusNxZi8Kjx6nlfKrELkvd22MbrI=</string>
 	<key>SURequireFeedBundleIdentifier</key>

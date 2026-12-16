@@ -9,6 +9,15 @@ final class BoardTests: XCTestCase {
     func read() -> Clip? {
         Board.read(board, source: "Notes", bundle: "test.notes", excluded: [])
     }
+    func checkReplayMarkers(count: Int) {
+        let items = board.pasteboardItems ?? []
+        XCTAssertEqual(items.count, count)
+        for item in items {
+            XCTAssertTrue(item.types.contains(.init("org.clipboardzen.replay")))
+            XCTAssertTrue(item.types.contains(.init("com.thezensuite.cmdvzen.replay")))
+        }
+        XCTAssertNil(read())
+    }
     func testRichAndPlain() {
         let rtf = Data("sample".utf8)
         board.setString("Hello", forType: .string)
@@ -17,7 +26,7 @@ final class BoardTests: XCTestCase {
         XCTAssertEqual(clip.data, rtf)
         XCTAssertTrue(Board.write(clip, to: board, plain: false))
         XCTAssertEqual(board.data(forType: .rtf), rtf)
-        XCTAssertNil(read())
+        checkReplayMarkers(count: 1)
         XCTAssertTrue(Board.write(clip, to: board, plain: true))
         XCTAssertEqual(board.string(forType: .string), "Hello")
         XCTAssertNil(board.data(forType: .rtf))
@@ -28,6 +37,7 @@ final class BoardTests: XCTestCase {
         guard let clip = read() else { return XCTFail() }
         XCTAssertEqual(clip.paths, urls)
         XCTAssertTrue(Board.write(clip, to: board, plain: false))
+        checkReplayMarkers(count: urls.count)
         XCTAssertEqual(board.readObjects(forClasses: [NSURL.self]) as? [URL], urls)
     }
     func testConcealed() {

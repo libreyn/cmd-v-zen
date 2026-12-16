@@ -2,7 +2,14 @@ import AppKit
 import History
 
 enum Board {
-    static let replay = NSPasteboard.PasteboardType("org.clipboardzen.replay")
+    private static func replayItem() -> NSPasteboardItem {
+        let item = NSPasteboardItem()
+        for type in History.replayTypes {
+            item.setString("1", forType: .init(type))
+        }
+        return item
+    }
+
     static let maxSize = 10 * 1024 * 1024
 
     static func read(_ board: NSPasteboard, source: String, bundle: String, excluded: [String]) -> Clip? {
@@ -29,8 +36,7 @@ enum Board {
     }
 
     static func write(_ clip: Clip, to board: NSPasteboard, plain: Bool) -> Bool {
-        let item = NSPasteboardItem()
-        item.setString("1", forType: replay)
+        let item = replayItem()
         var items = [item]
         switch clip.kind {
         case .image:
@@ -39,8 +45,7 @@ enum Board {
         case .files:
             guard clip.paths.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) else { return false }
             items = clip.paths.map { path in
-                let file = NSPasteboardItem()
-                file.setString("1", forType: replay)
+                let file = replayItem()
                 file.setString(path.absoluteString, forType: .fileURL)
                 return file
             }

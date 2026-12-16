@@ -7,7 +7,7 @@
 
 ## Download
 
-[Download CmdVZen 0.3.1](https://github.com/libreyn/cmd-v-zen/releases/download/v0.3.1/CmdVZen-0.3.1-arm64.dmg) · [SHA-256](https://github.com/libreyn/cmd-v-zen/releases/download/v0.3.1/CmdVZen-0.3.1-arm64.dmg.sha256) · [Releases](https://github.com/libreyn/cmd-v-zen/releases)
+[Download CmdVZen 0.3.1](https://github.com/thezensuite/cmd-v-zen/releases/download/v0.3.1/CmdVZen-0.3.1-arm64.dmg) · [SHA-256](https://github.com/thezensuite/cmd-v-zen/releases/download/v0.3.1/CmdVZen-0.3.1-arm64.dmg.sha256) · [Releases](https://github.com/thezensuite/cmd-v-zen/releases)
 
 The app is ad hoc signed and has not been notarized by Apple. If macOS blocks a verified download, review the app in System Settings → Privacy & Security after the first launch attempt. Only use Open Anyway if you trust the source. macOS may ask you to grant Accessibility or Keychain access again after an update.
 
@@ -55,15 +55,23 @@ Run `./Tests/Live/window-guard.sh` on an idle Mac from a terminal with Accessibi
 
 Run `swift test` with Xcode 15.3 or newer, then `./build.sh` to produce a native-architecture app and DMG in dist. The tests use separate named pasteboards. Run `dist/CmdVZen.app/Contents/MacOS/CmdVZen --demo` for a sample panel without clipboard capture. Demo mode skips update checks.
 
-For your own distribution, configure your own Sparkle key, bundle ID, feed and release URLs before building. The release script expects a matching private key in the login Keychain under the bundle ID. Never commit a private key.
+For your own distribution, configure your own Sparkle key, bundle ID, feed and release URLs before building. The release script expects a matching private key in the login Keychain under the configured signing account. Never commit a private key.
 
 ### Shared interface
 
 Left-click opens clipboard history. Right-click or Control-click opens the menu. Press ⌘, from the panel or choose **Settings…**. Each settings session starts on **Clipboard** and ends with **System**. Press Escape to dismiss the panel without selecting anything.
 
-The app pins [ZenKit](https://github.com/libreyn/zen-kit) in Swift Package Manager. Follow the [design conventions](https://github.com/libreyn/zen-kit/blob/0.2.0/DESIGN.md) for shared controls and icon exports. Product behavior stays in this repository. See [ZenApp.json](ZenApp.json) and [the light and dark settings snapshots](Tests/References).
+The app pins [ZenKit](https://github.com/thezensuite/zen-kit) in Swift Package Manager. Follow the [design conventions](https://github.com/thezensuite/zen-kit/blob/0.2.0/DESIGN.md) for shared controls and icon exports. Product behavior stays in this repository. See [ZenApp.json](ZenApp.json) and [the light and dark settings snapshots](Tests/References).
 
-Run `swift test` for the logic and offscreen UI tests. CI runs on macOS 15, 26 and 27. Each host renders synthetic views and compares its reviewed [reference set](https://github.com/libreyn/zen-kit/blob/0.2.0/DESIGN.md#compatibility) when present. Run `python3 -B .build/checkouts/zen-kit/Tools/verify_app.py` after resolving dependencies to check metadata, the icon master and tracked text. [Device E2E](Tests/E2E.md) is separate.
+Run `swift test` for the logic and offscreen UI tests. CI runs on macOS 15, 26 and 27. Each host renders synthetic views and compares its reviewed [reference set](https://github.com/thezensuite/zen-kit/blob/0.2.0/DESIGN.md#compatibility) when present. Run `python3 -B Tests/verify_app.py` after resolving dependencies to check metadata, the icon master and tracked text. [Device E2E](Tests/E2E.md) is separate.
+
+### Bundle migration
+
+This source uses `com.thezensuite.CmdVZen`. Quit the previous app before testing a replacement. The first launch imports missing preferences once and leaves the original domain intact. Check Accessibility and launch at login again in System Settings. macOS may require fresh approval.
+
+Existing encrypted history keeps its original directory and Keychain service. New archives use the new bundle ID. If both archives exist, recording stops instead of merging or overwriting them. Never reset the key to recover a locked archive.
+
+The signed appcast for the last public release identifies the previous bundle. Its automatic updates cannot deliver this bundle directly. Keep the existing key in Keychain. Only its account name goes in `ZenApp.json` as `sparkleSigningAccount`. A rehearsal can sign a candidate for the new ID. Publication checks the previous tag and stops on an identity change until a separate upgrade path preserves the signed feed for older installations.
 
 ### Release automation
 
@@ -87,8 +95,8 @@ Publication builds a fresh candidate, commits only the version metadata and READ
 
 Starting with v0.3.1, CmdVZen is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). Earlier releases through v0.3.0 retain their MIT terms. The [notices](NOTICE) preserve the original copyright and permission notice.
 
-For the corresponding source, open the [release for your version](https://github.com/libreyn/cmd-v-zen/releases) and download **Source code (zip)** or **Source code (tar.gz)**. The app includes the license and notices for CmdVZen, ZenKit and Sparkle in `Contents/Resources`.
+For the corresponding source, open the [release for your version](https://github.com/thezensuite/cmd-v-zen/releases) and download **Source code (zip)** or **Source code (tar.gz)**. The app includes the license and notices for CmdVZen, ZenKit and Sparkle in `Contents/Resources`.
 
 ---
 
-Made by [Libreyn](https://github.com/libreyn) · *Software should be as free as rain.*
+Part of [Zen Suite](https://github.com/thezensuite).
