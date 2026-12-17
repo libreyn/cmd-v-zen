@@ -48,7 +48,7 @@ Run `swift test` for the unit suite and `swift test -c release` for the optimize
 
 Use synthetic data. A disposable test account with an expendable clipboard and history is the simplest setup. On a personal Mac, check that adding test clips will not evict history. Before the first copy, verify that every pasteboard item and type can be preserved in memory and round-tripped on a separate named pasteboard. Do not read protected or promised content. If safe preservation, sufficient capacity or cleanup cannot be guaranteed, mark clipboard-writing cases BLOCKED. Keep the control checks below available.
 
-Check **Settings → Clipboard** for **Save clipboard history**, the current shortcut and any conflict. Check **Privacy** for exclusions. Direct paste needs Accessibility for CmdVZen and a focused window. Never enable recording against a user's preference or reduce storage limits. If **Menu bar only** is selected, open the picker from the status icon. Record unavailable shortcut coverage explicitly.
+Check **Settings → Clipboard** for **Save clipboard history**, the current shortcut and any conflict. Check **Privacy** for exclusions. Direct paste needs access to the destination app and a verified focused window. Never enable recording against a user's preference or reduce storage limits. If **Menu bar only** is selected, open the picker from the status icon. Record unavailable shortcut coverage explicitly.
 
 ### Shared menu and settings checks
 
@@ -67,6 +67,12 @@ Left-click the status icon and confirm clipboard history opens. Press Escape wit
 | CVZ-007 | Full | Excluded and paused copies stay out of history | [Clipboard reader](CoreTests/ClipboardReaderTests.swift) |
 | CVZ-008 | Full | Concealed items stay out of history | [Pasteboard](CoreTests/BoardTests.swift) |
 | CVZ-009 | Full | Settings and copy-only fallback | [Paste target](CoreTests/PasteTargetTests.swift) |
+| CVZ-010 | Full | Review changes that would delete history | [Limits](CoreTests/RetentionTests.swift) |
+| CVZ-011 | Full | Timed and manual pauses survive restart | [Recording](CoreTests/RecordingTests.swift) |
+| CVZ-012 | Full | Clipboard replacement cancels paste | [Paste policy](SettingsTests/PastePolicyTests.swift) |
+| CVZ-013 | Full | Missing file keeps the picker open | [Files](CoreTests/BoardTests.swift) |
+| CVZ-014 | Full | Upgrade with encrypted history | [Archive](CoreTests/VaultMigrationTests.swift) and [preferences](CoreTests/RecordingTests.swift) |
+| CVZ-015 | Full | macOS 27.3 scoped permission | [Paste policy](SettingsTests/PastePolicyTests.swift) |
 
 ## 4. Run the cases
 
@@ -79,15 +85,15 @@ Use a new sample for each copy and keep its exact token in memory. Record token 
 
 ### CVZ-001 · Positive control for direct paste
 
-Click **New Sample** and press Command-C. Open the picker immediately and observe the first result before typing. Check that the sample appears once and the footer says **Paste**. Filter by the token and press Return. The picker must close. To rule out a false pass from replacing a selection with identical text, click **Clear Editors**, reopen the picker, select the same sample and press Return again. Require one copy in A, an empty B and a dismissed picker. If the footer says **Copy**, record the copy-only path under CVZ-009 and mark direct paste BLOCKED.
+Click **New Sample** and press Command-C. Open the picker immediately and observe the first result before typing. Check that the sample appears once and the footer says **Paste to** with the editor name. Filter by the token and press Return. The picker must close. To rule out a false pass from replacing a selection with identical text, click **Clear Editors**, reopen the picker, select the same sample and press Return again. Require one copy in A, an empty B and a dismissed picker. If the footer says **Copy**, record the copy-only path under CVZ-009 and mark direct paste BLOCKED.
 
 ### CVZ-002 · Change focus after confirming a clip
 
 Run CVZ-001 first, even when CVZ-002 is selected alone. Require a passing direct paste and run the control check. Use a driver that can hold Shift across Return and release it on a timer. The editor observes only the pasteboard change count and replay type while armed.
 
-1. Copy a new sample from A. Click **Arm Handoff**. Both fields must be empty and A must be focused. Within 30 seconds open the installed picker, filter to that token and verify **Paste**.
+1. Copy a new sample from A. Click **Arm Handoff**. Both fields must be empty and A must be focused. Within 30 seconds open the installed picker, filter to that token and verify **Paste to** names the editor.
 2. Hold Shift, press and release Return, then release Shift after about 300 ms. Always release Shift even if the panel closes early. The editor moves focus to B when CmdVZen writes its replay marker. Require the status **B focused while Shift held**. A missing marker, late focus change or holding Shift beyond the app's retry window invalidates this attempt.
-3. After one second, verify both text areas are empty and B is still active. A paste in either field is a failure. With B still focused, press Command-V once to prove the sample is available for manual paste. Verify B contains exactly the token. Clear both fields.
+3. After one second, check the window-change message and verify both text areas are empty and B is still active. A paste in either field is a failure. With B still focused, press Command-V once to prove the sample is available for manual paste. Verify B contains exactly the token. Clear both fields.
 4. Collect three valid attempts, at most five total. Record focus timing and delivery to A and B separately. If no driver can verify the timing, record BLOCKED. A successful control check alone cannot establish this result.
 
 ### CVZ-003 · Preview and cancel
@@ -132,7 +138,37 @@ Search the picker for the exact generated token and expect **No results**. Reope
 
 ### CVZ-009 · Settings and fallback
 
-Right-click CmdVZen, choose **Settings…** and verify the **Clipboard**, **Privacy** and **System** tabs and displayed version. Check the stored shortcut without changing it. For the fallback, use a test installation already lacking Accessibility or a target with no identifiable window. Never revoke a user's permission. With **Copy** in the footer, select a verified test clip. Neither editor should receive input automatically. Focus A, press Command-V and verify exactly one copy. Report the settings result separately when the fallback condition is unavailable.
+Right-click CmdVZen, choose **Settings…** and verify the **Clipboard**, **Privacy** and **System** tabs and displayed version. Check the stored shortcut without changing it. For the fallback, use a test installation already lacking Accessibility or a target with no identifiable window. Never revoke a user's permission. With **Copy · Then ⌘V** in the footer, select a verified test clip. Within one second verify the access or window message suggests ⌘V without exposing the clip or taking focus. Neither editor should receive input automatically. Focus A, press Command-V and verify exactly one copy. Report the settings result separately when the fallback condition is unavailable.
+
+### CVZ-010 · Review retention and unpin
+
+Use only disposable accounts with synthetic archives for CVZ-010 through CVZ-015. Reset the fixture between cases. Never run destructive checks on a personal archive.
+
+Start with a seven-day limit, a ten-day-old pin, a two-day-old unpinned token and a fresh token. Select one day. Expect a one-clip review. Cancel and verify three rows and seven days remain. Repeat and confirm. Only the two-day-old token should disappear. Unpin the old pin, press Escape at the warning and verify it remains pinned. Repeat and confirm to remove only that token.
+
+In a separate 50 MB fixture with three 8 MiB pins and one ordinary token, try 20 MB. Expect a warning and no changes. In Privacy, cancel **Clear All History** after verifying four clips including three pins. Confirm **Clear Unpinned History** and verify all three pins survive relaunch.
+
+### CVZ-011 · Pause and resume
+
+Record a control token. Right-click the status icon and choose **Pause for 10 Minutes**. Copy another token, relaunch within one minute and check the original resume time and searchable control. Keep the Mac awake with menus closed. Check again 601 seconds after starting. Expect recording to resume, no paused token and one fresh copy on the next read. Repeat with **Pause Until Resumed** and resume manually from the picker. Turning recording off during a timed pause must cancel automatic resume. A sleep or clock change invalidates the timing check.
+
+### CVZ-012 · Clipboard changed
+
+Pass CVZ-001 first. Hold Shift across Return as in CVZ-002 without switching windows. Have a fixture replace the replay with another synthetic token within 300 ms. Release Shift. Verify the message asks to select again, both editors remain empty and the newer token stays on the clipboard. Retry the first token normally and require one paste. Missing timing evidence is BLOCKED.
+
+### CVZ-013 · Missing original file
+
+Copy a disposable file in Finder, move it to a new path, then copy a control token. Choose the original file clip. Expect a file warning, the picker still open and no automatic input. Cancel and paste manually to verify the control token. Restore the original path and verify the file can be selected again. Remove the test file and its history row.
+
+### CVZ-014 · Upgrade an isolated installation
+
+Require an authorized test installation and a restorable account snapshot. On v0.3.1 prepare one pin, a recent token, a custom shortcut and an excluded app. Test both recording states from separate snapshots. Quit and install the candidate manually. Verify bundle identity before responding to Keychain prompts. Check the two tokens, pin, shortcut, exclusion and recording preference after two launches. Check login status separately. With recording on, only new, non-excluded copies should be added.
+
+Repeat from a disposable snapshot with denied key access, then one with both archive paths populated. Expect recording off, a visible error on open and identical before/after ciphertext checksums. Never replace a key. Restore the snapshot after each branch.
+
+### CVZ-015 · Access to individual targets
+
+On macOS 27.3 with [scoped permissions](https://developer.apple.com/news/?id=oqng0zjk), record the exact OS build. Use two distinct test apps with preconfigured allowed and denied access. Perform CVZ-001 in the allowed app and CVZ-009 in the denied app, then repeat in reverse order. Require no automatic input in the denied app. Record any system prompt separately. With explicit authorization and a timed fixture, revoke access between selection and dispatch and verify cancellation. Without that setup, mark revocation BLOCKED. Restore the test snapshot. Simulated policy tests do not establish device results.
 
 ## 5. Clean up
 

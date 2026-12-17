@@ -40,6 +40,16 @@ final class BoardTests: XCTestCase {
         checkReplayMarkers(count: urls.count)
         XCTAssertEqual(board.readObjects(forClasses: [NSURL.self]) as? [URL], urls)
     }
+    func testMissingFileDoesNotReplaceCurrentClipboard() {
+        board.setString("Unchanged", forType: .string)
+        let count = board.changeCount
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let clip = Clip(.files, "Missing", source: "Fixture", paths: [URL(fileURLWithPath: "/bin/sh"), missing])
+        XCTAssertTrue(Board.writeFailure(clip, to: board, plain: false)?.contains("unavailable") == true)
+        XCTAssertEqual(board.changeCount, count)
+        XCTAssertEqual(board.string(forType: .string), "Unchanged")
+    }
+
     func testConcealed() {
         board.setString("Test", forType: .string)
         board.setString("", forType: .init("org.nspasteboard.ConcealedType"))

@@ -36,15 +36,24 @@ struct ClipPicker: View {
                     ForEach(["All"] + Kind.allCases.map(\.rawValue) + ["Pinned"], id: \.self) { Text($0) }
                 }.pickerStyle(.segmented).labelsHidden()
                     .onChange(of: model.filter) { model.selected = nil; focus = true }
-                if !model.capture && !model.demo {
-                    Button("Recording paused · Open settings", action: model.settings).foregroundStyle(.orange)
+                if !model.message.isEmpty {
+                    Button(model.message, action: model.settings).foregroundStyle(.orange)
+                } else if model.pauseUntil != nil {
+                    Button(model.recordingStatus + " · Resume", action: model.resume).foregroundStyle(.orange)
+                } else if !model.capture && !model.demo {
+                    Button("Recording off · Open settings", action: model.settings).foregroundStyle(.orange)
+                }
+                if !model.pickerError.isEmpty {
+                    Button(model.pickerError) { model.pickerError = "" }.foregroundStyle(.orange)
                 }
                 let clips = model.results
                 let active = model.selected.flatMap { id in clips.first { $0.id == id } } ?? clips.first
                 if clips.isEmpty {
-                    ContentUnavailableView(model.query.isEmpty ? "No clips yet" : "No results",
-                                           systemImage: "doc.on.clipboard",
-                                           description: Text(model.query.isEmpty ? "Copy something to get started." : "Try another search or filter.")).frame(maxHeight: .infinity)
+                    let empty = model.query.isEmpty && model.filter == "All"
+                    let hint = model.recording ? "Copy something to get started." : "New copies are not being saved."
+                    ContentUnavailableView(empty ? "No clips yet" : "No results", systemImage: "doc.on.clipboard",
+                                           description: Text(empty ? hint : "Try another search or filter."))
+                        .frame(maxHeight: .infinity)
                 } else {
                     ScrollViewReader { proxy in
                         ScrollView {
@@ -58,7 +67,8 @@ struct ClipPicker: View {
                 }
                 Divider()
                 HStack {
-                    Label(model.trusted ? "Paste" : "Copy", systemImage: "return")
+                    Label(model.pasteAction.title, systemImage: "return")
+                        .lineLimit(1).truncationMode(.tail).help(model.pasteAction.title)
                     Spacer()
                     Button { model.preview.toggle(); model.resize() } label: {
                         Label(model.preview ? "Hide" : "Preview", systemImage: model.query.isEmpty ? "space" : "arrow.right.to.line")
@@ -74,6 +84,13 @@ struct ClipPicker: View {
                 } else { Text("Nothing selected").frame(width: 314) }
             }
         }.frame(height: 438).zenPanelStyle().buttonStyle(.plain)
+            .disabled(model.deletion != nil)
+            .overlay {
+                if let review = model.deletion, review.isUnpin {
+                    Review(model: model, review: review).frame(width: 320)
+                }
+            }
+            .onChange(of: model.current?.id) { model.pickerError = "" }
             .onAppear { focus = true }
     }
 
@@ -107,8 +124,8 @@ struct ClipPicker: View {
             .background(active ? Color.accentColor.opacity(0.21) : Color.clear, in: RoundedRectangle(cornerRadius: 9))
             .onHover { if $0 { model.selected = clip.id } }
             .contextMenu {
-                Button(model.trusted ? "Paste" : "Copy") { model.choose(clip, false) }
-                if model.trusted && (clip.kind == .text || clip.kind == .link) { Button("Paste as Plain Text") { model.choose(clip, true) } }
+                Button(model.pasteAction.title) { model.choose(clip, false) }
+                if case .paste = model.pasteAction, clip.kind == .text || clip.kind == .link { Button("Paste as Plain Text") { model.choose(clip, true) } }
                 Button("Delete", role: .destructive) { model.remove(clip) }
             }
     }

@@ -1,4 +1,5 @@
 import ZenModule
+import ZenCompatibility
 import ZenSystem
 import ZenUI
 import SwiftUI
@@ -7,6 +8,11 @@ import History
 
 final class Panel: ZenPanel {
     var demo = false
+    var onDismiss: () -> Void = {}
+    override func orderOut(_ sender: Any?) {
+        onDismiss()
+        super.orderOut(sender)
+    }
     override func resignKey() {
         super.resignKey()
         if !demo { orderOut(nil) }
@@ -23,6 +29,8 @@ final class Delegate: NSObject, ZenSession {
     private var monitor: Any?
     private var timer: Timer?
     private var active = false
+    private let feedback = Feedback()
+    private var generation = 0
     private let product = "CmdVZen"
 
     init(context: ZenModuleContext) {
@@ -47,6 +55,9 @@ final class Delegate: NSObject, ZenSession {
         }
         panel = Panel()
         panel.demo = demo
+        panel.onDismiss = { [weak model] in
+            if model?.deletion?.isUnpin == true { model?.deletion = nil }
+        }
         panel.isFloatingPanel = true
         if !demo { panel.sharingType = .none }
         model.choose = { [weak self] in self?.choose($0, plain: $1) }
@@ -80,16 +91,30 @@ final class Delegate: NSObject, ZenSession {
         model.shortcutError = hot == nil
     }
 
+    @objc private func pauseTenMinutes() { model.pause(until: Date().addingTimeInterval(600)) }
+    @objc private func pauseIndefinitely() { model.pause(until: .distantFuture) }
+    @objc private func resume() { model.resume() }
+
     @MainActor @objc func clicked() {
         if ZenStatusMenu.isSecondaryClick(NSApp.currentEvent) {
             panel.orderOut(nil)
             let menu = NSMenu()
+            if model.recording {
+                menu.addItem(withTitle: "Pause for 10 Minutes", action: #selector(pauseTenMinutes), keyEquivalent: "").target = self
+                menu.addItem(withTitle: "Pause Until Resumed", action: #selector(pauseIndefinitely), keyEquivalent: "").target = self
+            } else if model.pauseUntil != nil {
+                menu.addItem(withTitle: model.recordingStatus, action: nil, keyEquivalent: "")
+                menu.addItem(withTitle: "Resume Recording", action: #selector(resume), keyEquivalent: "").target = self
+            }
             ZenStatusMenu.append(to: menu, product: product, target: self, settings: #selector(settings))
             ZenStatusMenu.present(menu, on: item)
         } else { toggle() }
     }
 
     @MainActor @objc func settings() {
+        generation += 1
+        feedback.dismiss()
+        model.deletion = nil
         panel.orderOut(nil)
         target = nil
         if let request = context.requestSettings { request(); return }
@@ -104,11 +129,18 @@ final class Delegate: NSObject, ZenSession {
     func toggle() {
         guard active else { return }
         if panel.isVisible { panel.orderOut(nil); return }
+        generation += 1
+        feedback.dismiss()
+        model.pickerError = ""
+        model.deletion = nil
         let front = NSWorkspace.shared.frontmostApplication
+        if !demo && !model.capture { _ = model.loadHistory(create: false) }
         target = demo ? nil : PasteTarget.capture(front)
         // Collect a copy made since the last timer tick before showing result 1.
         model.poll(from: front)
-        model.trusted = target != nil
+        model.pasteAction = .resolve(name: front?.localizedName, trusted: !demo && ZenPermissions.live.isTrusted,
+                                     windowVerified: target != nil)
+        if case .copy = model.pasteAction { target = nil }
         model.query = ""
         model.filter = "All"
         model.selected = nil
@@ -131,6 +163,10 @@ final class Delegate: NSObject, ZenSession {
 
     @MainActor func key(_ e: NSEvent) -> Bool {
         guard panel.isKeyWindow, (panel.firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
+        if model.deletion?.isUnpin == true {
+            if e.keyCode == 53 { model.deletion = nil; return true }
+            return e.keyCode != 48 && e.keyCode != 49
+        }
         let flags = e.modifierFlags.intersection([.command,.option,.shift,.control])
         if flags == .command {
             let s = e.charactersIgnoringModifiers ?? ""
@@ -156,29 +192,46 @@ final class Delegate: NSObject, ZenSession {
 
     func choose(_ clip: Clip, plain: Bool) {
         guard !demo else { panel.orderOut(nil); return }
-        guard Board.write(clip, to: .general, plain: plain) else { NSSound.beep(); return }
+        guard model.deletion == nil else { return }
+        if let error = Board.writeFailure(clip, to: .general, plain: plain) {
+            model.pickerError = error
+            return
+        }
         let count = NSPasteboard.general.changeCount
         panel.orderOut(nil)
-        guard let destination = target else { return }
+        guard let destination = target else {
+            if case .copy(let reason) = model.pasteAction { feedback.show(reason, near: panel.frame) }
+            return
+        }
         target = nil
-        paste(destination, count, attempts: 14)
+        paste(destination, count, attempts: 14, generation: generation)
     }
 
-    // Wait for the shortcut modifiers to lift, then recheck the exact window.
-    func paste(_ destination: PasteTarget, _ count: Int, attempts: Int) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.055) {
+    private func paste(_ destination: PasteTarget, _ count: Int, attempts: Int, generation: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.055) { [weak self] in
+            guard let self, self.active, self.generation == generation, !self.panel.isVisible else { return }
             let app = destination.app
-            guard self.active, app.isActive, !self.panel.isVisible, NSPasteboard.general.changeCount == count else { return }
-            if !NSEvent.modifierFlags.intersection([.shift, .option, .control, .command]).isEmpty {
-                if attempts > 0 { self.paste(destination, count, attempts: attempts - 1) }
-                return
-            }
-            guard destination.canPaste(), app.isActive,
-                  NSPasteboard.general.changeCount == count else { return }
-            for down in [true, false] {
-                let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: down)
-                event?.flags = .maskCommand
-                event?.postToPid(app.processIdentifier)
+            let decision = PasteDecision.evaluate(
+                attempts: attempts, clipboardMatches: { NSPasteboard.general.changeCount == count },
+                active: { app.isActive },
+                modifiersHeld: { !NSEvent.modifierFlags.intersection([.shift, .option, .control, .command]).isEmpty },
+                trusted: { ZenPermissions.live.isTrusted }, focused: { destination.windowStillFocused })
+            switch decision {
+            case .wait:
+                self.paste(destination, count, attempts: attempts - 1, generation: generation)
+            case .cancel(let reason):
+                self.feedback.show(reason, near: self.panel.frame)
+            case .send:
+                let key = CGKeyCode(kVK_ANSI_V)
+                guard let down = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: true),
+                      let up = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: false) else {
+                    self.feedback.show(.eventFailure, near: self.panel.frame)
+                    return
+                }
+                for event in [down, up] {
+                    event.flags = .maskCommand
+                    event.postToPid(app.processIdentifier)
+                }
             }
         }
     }
@@ -191,6 +244,7 @@ final class Delegate: NSObject, ZenSession {
 
     func stop() async {
         active = false
+        feedback.dismiss()
         timer?.invalidate()
         timer = nil
         if let monitor { NSEvent.removeMonitor(monitor) }

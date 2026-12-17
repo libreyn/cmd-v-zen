@@ -35,7 +35,22 @@ final class Model: ObservableObject {
     @Published var preview = false
     @Published var message = ""
     @Published var shortcutError = false
-    @Published var trusted = false
+    @Published var limitError = ""
+    @Published var deletion: DeletionReview?
+    @Published var pasteAction = PasteAction.copy(.noWindow)
+    @Published var pickerError = ""
+    @Published private(set) var pauseUntil: Date? {
+        didSet { if !demo && !finished { defaults?.set(pauseUntil, forKey: "pauseUntil") } }
+    }
+    var mayHaveUnloadedHistory: Bool { vault == nil && defaults?.object(forKey: "capture") != nil }
+    var recording: Bool { capture && pauseUntil == nil }
+    var recordingStatus: String {
+        guard let until = pauseUntil else { return capture ? "Recording locally" : "Recording off" }
+        if until == .distantFuture { return "Recording paused" }
+        return "Paused until " + until.formatted(date: .omitted, time: .shortened)
+    }
+    private let openVault: (String?, Bool) throws -> Vault?
+    private let makeReader: () -> ClipboardReader
     var refreshShortcut: () -> Void = {}
     var choose: (Clip, Bool) -> Void = { _,_ in }
     var settings: () -> Void = {}
@@ -54,11 +69,17 @@ final class Model: ObservableObject {
 
     // Passing nil gives offscreen fixtures the first-launch values without touching user preferences.
     init(defaults: UserDefaults? = .standard, storageID: String? = Bundle.main.bundleIdentifier,
-         demo: Bool = false) {
+         demo: Bool = false,
+         openVault: @escaping (String?, Bool) throws -> Vault? = Vault.open,
+         makeReader: @escaping () -> ClipboardReader = { ClipboardReader(.general) }) {
+        self.openVault = openVault
+        self.makeReader = makeReader
         self.demo = demo
         self.storageID = storageID
         self.defaults = defaults
-        capture = defaults?.object(forKey: "capture") as? Bool ?? false
+        let enabled = defaults?.object(forKey: "capture") as? Bool ?? false
+        capture = enabled
+        pauseUntil = enabled ? defaults?.object(forKey: "pauseUntil") as? Date : nil
         days = defaults?.object(forKey: "days") as? Int ?? 7
         limit = defaults?.object(forKey: "limit") as? Int ?? 200
         size = defaults?.object(forKey: "size") as? Int ?? 50
@@ -68,37 +89,82 @@ final class Model: ObservableObject {
             "com.apple.Passwords,com.apple.keychainaccess,com.agilebits.onepassword7,com.1password.1password,com.bitwarden.desktop"
     }
 
-    func start() {
-        guard !finished, !demo else { return }
-        guard capture else { reader = nil; return }
-        reader = ClipboardReader(.general)
-        if vault == nil {
-            do {
-                let v = try Vault(storageID: storageID)
-                history = try v.load()
-                vault = v
-                commit()
-            } catch {
-                capture = false
-                message = "Cannot open local history. Check Keychain access and try again."
-            }
+    func loadHistory(create: Bool) -> Bool {
+        guard !finished, !demo else { return false }
+        guard vault == nil else { return true }
+        do {
+            guard let v = try openVault(storageID, create) else { return !create }
+            history = try v.load()
+            vault = v
+            message = ""
+            return true
+        } catch {
+            reader = nil
+            capture = false
+            pauseUntil = nil
+            message = "Cannot open local history. Check Keychain access and try again."
+            return false
         }
     }
 
+    func start(now: Date = Date()) {
+        guard !finished, !demo, capture else { return }
+        if let until = pauseUntil, until <= now { pauseUntil = nil }
+        if recording { reader = makeReader() }
+        if loadHistory(create: true) { commit() }
+    }
+
+    func setRecording(_ enabled: Bool) {
+        guard !finished, !demo else { return }
+        reader = nil
+        pauseUntil = nil
+        capture = enabled
+        if enabled { message = ""; start() }
+    }
+
+    func pause(until: Date) {
+        guard !finished, !demo, recording else { return }
+        reader = nil
+        pauseUntil = until
+    }
+
+    func resume() {
+        guard !finished, !demo, capture, pauseUntil != nil else { return }
+        // Start with the current change count so the last paused copy is never imported.
+        reader = makeReader()
+        pauseUntil = nil
+    }
+
     func poll(from source: NSRunningApplication? = nil) {
+        poll(now: Date()) {
+            let app = source ?? NSWorkspace.shared.frontmostApplication
+            return (app?.localizedName, app?.bundleIdentifier)
+        }
+    }
+
+    func poll(now: Date, source: () -> (String?, String?)) {
         guard !finished, !demo, capture, vault != nil else { return }
-        if Date().timeIntervalSince(lastPrune) > 3600 { commit() }
-        let app = source ?? NSWorkspace.shared.frontmostApplication
-        guard let clip = reader?.take(source: app?.localizedName, bundle: app?.bundleIdentifier,
-                                      excluded: excludedIDs) else { return }
+        if now.timeIntervalSince(lastPrune) > 3600 { commit() }
+        if let until = pauseUntil {
+            if now >= until { resume() }
+            return
+        }
+        let (name, bundle) = source()
+        guard let clip = reader?.take(source: name, bundle: bundle, excluded: excludedIDs) else { return }
         history.insert(clip)
         commit()
     }
 
     func commit() {
         guard !finished else { return }
-        lastPrune = Date()
-        history.prune(days: days, count: limit, bytes: size * 1024 * 1024)
+        let now = Date()
+        history.trim(to: limits, now: now)
+        persistTrimmed(now: now)
+    }
+
+    func persistTrimmed(now: Date) {
+        lastPrune = now
+        guard vault != nil else { return }
         saveTimer?.invalidate()
         if history.items.isEmpty { save(); vault?.flush(); return }
         saveTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in self?.save() }
@@ -107,7 +173,7 @@ final class Model: ObservableObject {
     func save() {
         vault?.save(history) { [weak self] in
             guard self?.finished == false else { return }
-            self?.capture = false
+            self?.setRecording(false)
             self?.message = "Saving failed. Recording paused. Check disk space."
         }
     }
@@ -119,6 +185,7 @@ final class Model: ObservableObject {
         saveTimer = nil
         vault?.flush()
         vault = nil
+        deletion = nil
         history = History()
         query = ""
         selected = nil
@@ -127,25 +194,17 @@ final class Model: ObservableObject {
         choose = { _, _ in }
         resize = {}
     }
-    func clear() {
-        guard !finished else { return }
-        if vault == nil && !demo {
-            do {
-                let v = try Vault(storageID: storageID)
-                _ = try v.load()
-                vault = v
-            } catch { message = "Could not unlock history to clear it."; return }
-        }
-        history.items.removeAll()
-        commit()
-    }
     func pin(_ clip: Clip) {
+        guard deletion == nil else { return }
         guard let i = history.items.firstIndex(where: { $0.id == clip.id }) else { return }
-        history.items[i].pinned.toggle()
+        if history.items[i].pinned { apply(.unpin(clip.id)); return }
+        history.items[i].pinned = true
         selected = clip.id
         commit()
     }
     func remove(_ clip: Clip) {
+        guard deletion == nil else { return }
+        limitError = ""
         history.items.removeAll { $0.id == clip.id }
         selected = nil
         commit()

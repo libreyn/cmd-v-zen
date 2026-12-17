@@ -8,6 +8,20 @@ struct Vault {
     let key: SymmetricKey
     private let writer = DispatchQueue(label: "com.thezensuite.CmdVZen.history.writer", qos: .utility)
 
+    // Viewing paused history must never provision a key for a first-time user.
+    static func open(storageID: String?, create: Bool) throws -> Vault? {
+        guard let id = storageID else { throw CocoaError(.fileReadUnknown) }
+        if !create {
+            let root = try FileManager.default.url(for: .applicationSupportDirectory,
+                in: .userDomainMask, appropriateFor: nil, create: false)
+            let ids = id == BundleMigration.current ? [id, BundleMigration.previous] : [id]
+            guard try ids.contains(where: {
+                try hasArchive(root.appendingPathComponent($0).appendingPathComponent("history.bin"))
+            }) else { return nil }
+        }
+        return try Vault(storageID: id)
+    }
+
     init(storageID: String? = Bundle.main.bundleIdentifier) throws {
         guard let id = storageID else { throw CocoaError(.fileReadUnknown) }
         let root = try FileManager.default.url(for: .applicationSupportDirectory,
