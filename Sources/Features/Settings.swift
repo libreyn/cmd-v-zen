@@ -1,6 +1,7 @@
 import SwiftUI
 import ZenUI
 import ZenSystem
+import ZenCompatibility
 import History
 
 @MainActor
@@ -11,32 +12,53 @@ struct Settings: View {
     var applicationName: (String) -> String? = { id in
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)?.deletingPathExtension().lastPathComponent
     }
-    @State var confirm = false
+    private func binding(_ key: WritableKeyPath<Limits, Int>) -> Binding<Int> {
+        Binding(get: { model.limits[keyPath: key] }, set: { value in
+            var limits = model.limits
+            limits[keyPath: key] = value
+            model.apply(.limits(limits))
+        })
+    }
 
     var body: some View {
         ZenSettings(tabs: ZenTabs("Clipboard", "Privacy"), services: services, height: 532,
-                    accessibilityHint: "Enable direct paste or use ⌘V after selecting a clip.",
+                    accessibilityHint: PasteAction.permissionHint(on: .current),
                     initial: initial) { section in
             VStack(spacing: 0) {
                 if !model.message.isEmpty {
                     Text(model.message).foregroundStyle(.orange).padding(.horizontal)
                 }
+                if !model.limitError.isEmpty && section == .primary {
+                    Text(model.limitError).foregroundStyle(.orange).padding(.horizontal)
+                }
+                if let review = model.deletion, !review.isUnpin {
+                    Review(model: model, review: review)
+                }
                 Form {
                     if section == .secondary { privacy } else { clipboard }
-                }
+                }.disabled(model.deletion != nil)
             }
         } footer: {
-            Label(model.capture ? "Recording locally" : "Recording off",
-                  systemImage: model.capture ? "record.circle" : "pause.circle").foregroundStyle(.secondary)
+            Label(model.recordingStatus, systemImage: model.recording ? "record.circle" : "pause.circle")
+                .foregroundStyle(.secondary)
+            if model.pauseUntil != nil {
+                Button("Resume", action: model.resume)
+            } else if model.capture {
+                Menu("Pause") {
+                    Button("Pause for 10 Minutes") { model.pause(until: Date().addingTimeInterval(600)) }
+                    Button("Pause Until Resumed") { model.pause(until: .distantFuture) }
+                }.fixedSize()
+            }
         }
-            .onChange(of: model.capture) { model.message = ""; model.start() }
+            .onDisappear {
+                if model.deletion?.isUnpin == false { model.deletion = nil }
+            }
             .onChange(of: model.shortcut) { model.refreshShortcut() }
-            .onChange(of: [model.days, model.limit, model.size]) { model.commit() }
     }
 
     @ViewBuilder var clipboard: some View {
         Section {
-            Toggle(isOn: $model.capture) { Label("Save clipboard history", systemImage: "clipboard") }
+            Toggle(isOn: Binding(get: { model.capture }, set: model.setRecording)) { Label("Save clipboard history", systemImage: "clipboard") }
             Picker(selection: $model.shortcut) {
                 Text("⇧⌘V").tag(0)
                 Text("⌥⌘V").tag(1)
@@ -52,13 +74,13 @@ struct Settings: View {
             ZenHint("Copies stay on this Mac. Unmarked passwords can be saved. Exclude sensitive apps in Privacy before recording.")
         }
         Section {
-            Picker(selection: $model.days) {
+            Picker(selection: binding(\.days)) {
                 ForEach([1, 7, 14, 30, 90], id: \.self) { Text($0 == 1 ? "1 day" : "\($0) days") }
             } label: { Label("Keep for", systemImage: "calendar") }
-            Picker(selection: $model.limit) {
+            Picker(selection: binding(\.count)) {
                 ForEach([50, 100, 200, 500], id: \.self) { Text("\($0)") }
             } label: { Label("Recent items", systemImage: "clock") }
-            Picker(selection: $model.size) {
+            Picker(selection: binding(\.megabytes)) {
                 ForEach([20, 50, 100], id: \.self) { Text("\($0) MB") }
             } label: { Label("Content limit", systemImage: "internaldrive") }
         } header: { Text("History") } footer: {
@@ -81,11 +103,11 @@ struct Settings: View {
             ZenHint("New copies from these apps are skipped. Existing clips stay in history. Concealed and transient items are ignored.")
         }
         Section {
-            Button("Clear All History…", role: .destructive) { confirm = true }
-                .alert("Delete all clips including pins?", isPresented: $confirm) {
-                    Button("Delete All", role: .destructive, action: model.clear)
-                    Button("Cancel", role: .cancel) {}
-                }
+            if model.mayHaveUnloadedHistory || model.history.items.contains(where: \.pinned) {
+                Button("Clear Unpinned History…") { model.apply(.clear(includePins: false)) }
+                    .disabled(!model.mayHaveUnloadedHistory && !model.history.items.contains { !$0.pinned })
+            }
+            Button("Clear All History…", role: .destructive) { model.apply(.clear(includePins: true)) }
         }
     }
 }

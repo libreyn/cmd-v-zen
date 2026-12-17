@@ -29,7 +29,7 @@ let package = Package(
         ),
         .testTarget(name: "HistoryTests", dependencies: ["History", "ClipboardModule"], path: "Tests/CoreTests"),
         .testTarget(name: "SettingsTests", dependencies: [
-            "ClipboardModule",
+            "History", "ClipboardModule",
             .product(name: "ZenCompatibility", package: "zen-kit"),
             .product(name: "ZenModule", package: "zen-kit"),
             .product(name: "ZenSnapshots", package: "zen-kit"),

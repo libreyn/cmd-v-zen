@@ -36,14 +36,20 @@ enum Board {
     }
 
     static func write(_ clip: Clip, to board: NSPasteboard, plain: Bool) -> Bool {
+        writeFailure(clip, to: board, plain: plain) == nil
+    }
+
+    static func writeFailure(_ clip: Clip, to board: NSPasteboard, plain: Bool) -> String? {
         let item = replayItem()
         var items = [item]
         switch clip.kind {
         case .image:
-            guard let data = clip.data else { return false }
+            guard let data = clip.data else { return "Image unavailable." }
             item.setData(data, forType: data.starts(with: [137,80,78,71]) ? .png : .tiff)
         case .files:
-            guard clip.paths.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) else { return false }
+            guard !clip.paths.isEmpty, clip.paths.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) else {
+                return "File unavailable. Check the original location or delete this clip."
+            }
             items = clip.paths.map { path in
                 let file = replayItem()
                 file.setString(path.absoluteString, forType: .fileURL)
@@ -57,7 +63,7 @@ enum Board {
             }
         }
         board.clearContents()
-        return board.writeObjects(items)
+        return board.writeObjects(items) ? nil : "Couldn’t copy. Select the clip again."
     }
 }
 
