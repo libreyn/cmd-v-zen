@@ -1,7 +1,6 @@
 import AppKit
 import CryptoKit
 import History
-import Metal
 import Vision
 import XCTest
 @testable import ClipboardModule
@@ -39,8 +38,15 @@ final class ImageSearchTests: XCTestCase {
             let text: String?
             do {
                 text = try await ImageText.recognize(data)
-            } catch let error as NSError where error.domain == VNErrorDomain && MTLCreateSystemDefaultDevice() == nil {
-                throw XCTSkip("Vision unavailable on this host without Metal: \(error)")
+            } catch {
+                // Some virtual Macs cannot run even a stock Vision request. Only skip when
+                // that independent control fails on the same input, never on a mismatch.
+                do {
+                    try VNImageRequestHandler(data: data).perform([VNRecognizeTextRequest()])
+                } catch {
+                    throw XCTSkip("System Vision control failed on this host: \(error as NSError)")
+                }
+                throw error
             }
             let compact = try XCTUnwrap(text).filter { !$0.isWhitespace }
             XCTAssertTrue(compact.localizedCaseInsensitiveContains(word.filter { !$0.isWhitespace }))
