@@ -1,6 +1,7 @@
 import Foundation
 
 enum BundleMigration {
+    // These shipped IDs also select the history directory, Keychain service and module lock.
     static let current = "com.thezensuite.CmdVZen"
     static let previous = "dev.chanjeon.CmdVZen"
     private static let marker = "zenSuitePreferencesImported"

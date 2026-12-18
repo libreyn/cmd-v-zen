@@ -33,7 +33,14 @@ class ReleaseTests(unittest.TestCase):
 
     def test_update_identity(self):
         spec = json.loads((r.ROOT / "ZenApp.json").read_text())
+        self.assertEqual(r.REPO, "thezensuite/clipboard-zen")
         self.assertEqual(spec["repository"], r.REPO)
+        self.assertEqual(spec["product"], "ClipboardZen")
+        self.assertEqual(spec["product"], r.APP)
+        for field in ("CFBundleDisplayName", "CFBundleName", "CFBundleExecutable"):
+            self.assertEqual(self.original[field], r.APP)
+        self.assertEqual(spec["sparkleSigningAccount"], "dev.chanjeon.CmdVZen")
+        self.assertEqual(r.files("1.2.3")[0], "CmdVZen-1.2.3-arm64.dmg")
         self.assertEqual(spec["bundleID"], self.original["CFBundleIdentifier"])
         self.assertEqual(self.original["SUFeedURL"], r.BASE + "/releases/latest/download/appcast.xml")
         self.assertIn(r.BASE + "/releases/download/v$version", (r.ROOT / "sign-release.sh").read_text())
@@ -70,7 +77,10 @@ class ReleaseTests(unittest.TestCase):
         readme = (self.root / "README.md").read_text()
         for f in r.files(self.version)[:2]:
             self.assertIn(f"{r.BASE}/releases/download/{self.tag}/{f})", readme)
-        self.assertNotIn(r.files(original[r.VERSION])[0], readme)
+        self.assertIn("Download ClipboardZen " + self.version, readme)
+        before = (r.ROOT / "README.md").read_text().split("<!-- /current-downloads -->")[1]
+        self.assertEqual(readme.split("<!-- /current-downloads -->")[1], before)
+        self.assertIn("/v0.3.1/CmdVZen-0.3.1-arm64.dmg)", readme)
 
     def test_broken_download_link_leaves_both_files_unchanged(self):
         doc = self.root / "README.md"

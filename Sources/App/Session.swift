@@ -31,7 +31,7 @@ final class Delegate: NSObject, ZenSession {
     private var active = false
     private let feedback = Feedback()
     private var generation = 0
-    private let product = "CmdVZen"
+    private let product = ClipboardModule.product
 
     init(context: ZenModuleContext) {
         self.context = context

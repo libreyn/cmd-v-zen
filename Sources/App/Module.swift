@@ -4,8 +4,9 @@ import ZenSystem
 
 @MainActor
 public struct ClipboardModule: ZenModule {
-    public let id = "com.thezensuite.CmdVZen"
-    public let name = "CmdVZen"
+    public let id = BundleMigration.current
+    static let product = "ClipboardZen"
+    public let name = ClipboardModule.product
     public let legacyIDs = [BundleMigration.previous]
 
     public init() {}
