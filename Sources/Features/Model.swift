@@ -65,13 +65,18 @@ final class Model: ObservableObject {
     private var vault: Vault?
     private var reader: ClipboardReader?
     private var saveTimer: Timer?
+    private let recognize: (Data) async -> String?
+    private var imageTask: (id: UUID, task: Task<Void, Never>)?
+    private var failedImages = Set<UUID>()
     private var lastPrune = Date()
 
     // Passing nil gives offscreen fixtures the first-launch values without touching user preferences.
     init(defaults: UserDefaults? = .standard, storageID: String? = Bundle.main.bundleIdentifier,
          demo: Bool = false,
          openVault: @escaping (String?, Bool) throws -> Vault? = Vault.open,
+         recognize: @escaping (Data) async -> String? = ImageText.recognize,
          makeReader: @escaping () -> ClipboardReader = { ClipboardReader(.general) }) {
+        self.recognize = recognize
         self.openVault = openVault
         self.makeReader = makeReader
         self.demo = demo
@@ -119,6 +124,7 @@ final class Model: ObservableObject {
         reader = nil
         pauseUntil = nil
         capture = enabled
+        if !enabled { stopIndexing() }
         if enabled { message = ""; start() }
     }
 
@@ -126,6 +132,7 @@ final class Model: ObservableObject {
         guard !finished, !demo, recording else { return }
         reader = nil
         pauseUntil = until
+        stopIndexing()
     }
 
     func resume() {
@@ -133,6 +140,7 @@ final class Model: ObservableObject {
         // Start with the current change count so the last paused copy is never imported.
         reader = makeReader()
         pauseUntil = nil
+        indexNextImage()
     }
 
     func poll(from source: NSRunningApplication? = nil) {
@@ -165,9 +173,48 @@ final class Model: ObservableObject {
     func persistTrimmed(now: Date) {
         lastPrune = now
         guard vault != nil else { return }
+        if let id = imageTask?.id, !history.items.contains(where: { $0.id == id }) { stopIndexing() }
+        if !failedImages.isEmpty { failedImages.formIntersection(history.items.map(\.id)) }
         saveTimer?.invalidate()
         if history.items.isEmpty { save(); vault?.flush(); return }
-        saveTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in self?.save() }
+        scheduleSave(after: 0.45)
+        indexNextImage()
+    }
+
+    private func scheduleSave(after delay: TimeInterval) {
+        saveTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in self?.save() }
+    }
+
+    private func stopIndexing() {
+        imageTask?.task.cancel()
+        imageTask = nil
+    }
+
+    // Pull one image at a time from retained history. Never queue snapshots of deleted clips.
+    private func indexNextImage() {
+        guard recording, !finished, !demo, vault != nil, imageTask == nil,
+              let clip = history.items.first(where: {
+                  $0.kind == .image && $0.imageText == nil && $0.data != nil && !failedImages.contains($0.id)
+              }), let data = clip.data else { return }
+        let id = clip.id
+        let task = Task(priority: .utility) { @MainActor [weak self, recognize] in
+            guard !Task.isCancelled else { return }
+            let text = await recognize(data)
+            guard let self, !Task.isCancelled else { return }
+            self.imageTask = nil
+            defer { self.indexNextImage() }
+            guard let i = self.history.items.firstIndex(where: { $0.id == id }) else { return }
+            guard let text else {
+                self.failedImages.insert(id) // Retry on next launch, never in a tight loop.
+                return
+            }
+            // Keep Return targeting the visible result if a newer image now matches.
+            if !self.query.isEmpty, self.selected == nil { self.selected = self.current?.id }
+            self.history.items[i].indexImageText(text)
+            // Coalesce archive writes during backfill without delaying normal saves.
+            if self.saveTimer?.isValid != true { self.scheduleSave(after: 5) }
+        }
+        imageTask = (id, task)
     }
 
     func save() {
@@ -179,6 +226,7 @@ final class Model: ObservableObject {
     }
     func finish() {
         finished = true
+        stopIndexing()
         reader = nil
         if saveTimer?.isValid == true { save() }
         saveTimer?.invalidate()

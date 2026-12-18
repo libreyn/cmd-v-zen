@@ -29,6 +29,8 @@ Releases through v0.3.1 are ad hoc signed and have not been notarized by Apple. 
 4. Copy a few items. Press Shift-Command-V or click the overlapping squares in the menu bar to open the picker. Right-click the menu bar icon for settings and Quit.
 5. Check the footer before pressing Return. **Paste to** names the destination app. **Copy · Then ⌘V** puts the selection on the clipboard for manual paste.
 
+Search also finds words inside copied images. For example, type a store name to find a screenshot of a receipt. Selecting the result still pastes the original image. No extra setup is needed.
+
 Direct paste is optional. Check Accessibility in System Settings. On macOS 27.0–27.2 look for Device Control and Data Access. On systems with the [macOS 27.3 permission changes](https://developer.apple.com/news/?id=oqng0zjk), check the intended destination under System & App Protection Override. Limit access to the apps you need.
 
 Direct paste checks that the original app and window are still focused when you release the shortcut. If the window changes or macOS cannot identify it, follow the brief message and use Command-V in the intended window. If the clipboard changes, select the clip again. Missing files leave the picker open and the clipboard untouched.
@@ -54,6 +56,8 @@ History is off at first launch. Recording checks the pasteboard every 350 ms and
 Right-click the menu bar icon and choose **Pause for 10 Minutes** or **Pause Until Resumed**. You can still search history. The pause survives relaunch. Resume from the menu, picker or settings. Only copies made after recording resumes are eligible.
 
 The local archive uses AES-GCM with a key in the login Keychain. App preferences including excluded bundle IDs use UserDefaults. The app has no sync or analytics. Turning off recording keeps existing history.
+
+While recording, Apple Vision reads text in new and previously saved images on this Mac, one image at a time. Results can take a moment and may miss small or unclear text. Up to 4,096 recognized characters per image stay with the clip in the encrypted archive. This search metadata does not count toward the clipboard content limit. Pausing or disabling recording stops recognition. Removing an image also removes its search text.
 
 Under Privacy, **Clear Unpinned History** keeps pins. **Clear All History** includes them. Neither clears the system clipboard. Pins use space but do not expire by age or count. The app blocks a size limit smaller than your pins. If reducing a limit or unpinning would remove clips, review the count before confirming. Normal expiry and incoming copies still remove older unpinned items automatically.
 

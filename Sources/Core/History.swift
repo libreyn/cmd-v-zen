@@ -15,6 +15,15 @@ public struct Clip: Codable, Identifiable {
     public let text: String
     public let data: Data?
     public let paths: [URL]
+    // Optional for pre-OCR archives. An empty string means recognition found no text.
+    // Like source, this is search metadata and must never displace clipboard content.
+    public private(set) var imageText: String?
+
+    public mutating func indexImageText(_ value: String) {
+        guard kind == .image else { return }
+        imageText = String(value.prefix(4096))
+    }
+
     public var bytes: Int { text.utf8.count + (data?.count ?? 0) + paths.reduce(0) { $0 + $1.path.utf8.count } }
     public init(_ kind: Kind, _ text: String, source: String, bundle: String = "", data: Data? = nil, paths: [URL] = []) {
         self.kind = kind
@@ -27,7 +36,9 @@ public struct Clip: Codable, Identifiable {
 
     public func matches(_ query: String) -> Bool {
         query.split(whereSeparator: { $0.isWhitespace }).allSatisfy {
-            text.localizedStandardContains(String($0)) || source.localizedStandardContains(String($0))
+            let word = String($0)
+            return text.localizedStandardContains(word) || source.localizedStandardContains(word)
+                || imageText?.localizedStandardContains(word) == true
         }
     }
 }
@@ -54,6 +65,7 @@ public struct History {
             let old = items.remove(at: i)
             new.pinned = old.pinned
             new.id = old.id
+            if let cached = old.imageText { new.indexImageText(cached) }
         }
         items.insert(new, at: 0)
     }
