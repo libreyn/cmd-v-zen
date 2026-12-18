@@ -65,7 +65,7 @@ final class Model: ObservableObject {
     private var vault: Vault?
     private var reader: ClipboardReader?
     private var saveTimer: Timer?
-    private let recognize: (Data) async -> String?
+    private let recognize: (Data) async throws -> String?
     private var imageTask: (id: UUID, task: Task<Void, Never>)?
     private var failedImages = Set<UUID>()
     private var lastPrune = Date()
@@ -74,7 +74,7 @@ final class Model: ObservableObject {
     init(defaults: UserDefaults? = .standard, storageID: String? = Bundle.main.bundleIdentifier,
          demo: Bool = false,
          openVault: @escaping (String?, Bool) throws -> Vault? = Vault.open,
-         recognize: @escaping (Data) async -> String? = ImageText.recognize,
+         recognize: @escaping (Data) async throws -> String? = ImageText.recognize,
          makeReader: @escaping () -> ClipboardReader = { ClipboardReader(.general) }) {
         self.recognize = recognize
         self.openVault = openVault
@@ -199,7 +199,7 @@ final class Model: ObservableObject {
         let id = clip.id
         let task = Task(priority: .utility) { @MainActor [weak self, recognize] in
             guard !Task.isCancelled else { return }
-            let text = await recognize(data)
+            let text = try? await recognize(data)
             guard let self, !Task.isCancelled else { return }
             self.imageTask = nil
             defer { self.indexNextImage() }

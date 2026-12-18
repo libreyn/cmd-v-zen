@@ -1,6 +1,8 @@
 import AppKit
 import CryptoKit
 import History
+import Metal
+import Vision
 import XCTest
 @testable import ClipboardModule
 
@@ -33,12 +35,19 @@ final class ImageSearchTests: XCTestCase {
     func testVisionReadsEnglishAndKoreanOnDevice() async throws {
         let korean = "\u{C2A4}\u{D0C0}\u{BC85}\u{C2A4}"
         for (word, type) in [("PINEAPPLE", NSBitmapImageRep.FileType.png), (korean, .tiff), ("Latte " + korean, .png)] {
-            let text = await ImageText.recognize(try fixture(word, type: type))
+            let data = try fixture(word, type: type)
+            let text: String?
+            do {
+                text = try await ImageText.recognize(data)
+            } catch let error as NSError where error.domain == VNErrorDomain && MTLCreateSystemDefaultDevice() == nil {
+                throw XCTSkip("Vision unavailable on this host without Metal: \(error)")
+            }
             let compact = try XCTUnwrap(text).filter { !$0.isWhitespace }
             XCTAssertTrue(compact.localizedCaseInsensitiveContains(word.filter { !$0.isWhitespace }))
         }
     }
-    private func makeModel(recognize: @escaping (Data) async -> String? = ImageText.recognize) -> Model {
+
+    private func makeModel(recognize: @escaping (Data) async throws -> String?) -> Model {
         Model(defaults: nil, openVault: { [self] _, _ in
             try Vault(root: root, bundle: "fixture") { _, _ in key }
         }, recognize: recognize, makeReader: { [self] in ClipboardReader(board) })
@@ -55,9 +64,12 @@ final class ImageSearchTests: XCTestCase {
 
     @MainActor
     func testCaptureSearchReplayAndReopenEncryptedImage() async throws {
-        let model = makeModel()
-        model.setRecording(true)
         let data = try fixture("BLUEBERRY")
+        let model = makeModel { input in
+            XCTAssertEqual(input, data)
+            return "BLUEBERRY"
+        }
+        model.setRecording(true)
         func copy() {
             board.clearContents()
             XCTAssertTrue(board.setData(data, forType: .png))
@@ -104,7 +116,8 @@ final class ImageSearchTests: XCTestCase {
         let bytes = history.items.map(\.bytes)
         try history.sealed(key: key).write(to: vault.location)
         let model = makeModel { data in
-            data == Data([1]) ? "Sample " + String(repeating: "A", count: 9000) : nil
+            guard data == Data([1]) else { throw CocoaError(.featureUnsupported) }
+            return "Sample " + String(repeating: "A", count: 9000)
         }
         defer { model.finish() }
         XCTAssertTrue(model.loadHistory(create: false))
@@ -116,6 +129,10 @@ final class ImageSearchTests: XCTestCase {
         XCTAssertEqual(model.results.first?.imageText?.count, 4096)
         XCTAssertEqual(model.history.items.map(\.bytes), bytes)
         XCTAssertNil(model.history.items.first?.imageText)
+        model.query = "Image Test"
+        let fallback = try XCTUnwrap(model.results.first)
+        XCTAssertTrue(Board.write(fallback, to: board, plain: false))
+        XCTAssertEqual(board.data(forType: .tiff), Data([2]))
     }
 
     @MainActor
