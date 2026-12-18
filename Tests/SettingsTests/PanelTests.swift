@@ -31,6 +31,28 @@ final class PanelTests: XCTestCase {
     }
 
     @MainActor
+    func testFinderImagePreview() throws {
+        let model = Model(defaults: nil)
+        let receipt = VStack {
+            Text("MARKET").font(.title.bold())
+            Divider()
+            Text("Blueberries").font(.headline)
+            Text("Total  $6.00")
+        }.padding().frame(width: 160, height: 160).background(Color.white).foregroundStyle(.black)
+        var clip = Clip(.files, "Receipt.png", source: "Finder",
+                        paths: [URL(fileURLWithPath: "/Samples/Receipt.png")])
+        clip.indexImageText("Blueberries", fileThumbnail: try ZenSnapshot.render(receipt, dark: false))
+        model.history.items = [clip]
+        model.capture = true
+        model.query = "blueberries"
+        model.filter = "Images"
+        model.preview = true
+        for dark in [false, true] {
+            try render(ClipPicker(model: model), "finder-image", dark)
+        }
+    }
+
+    @MainActor
     private func render<V: View>(_ view: V, _ name: String, _ dark: Bool) throws {
         let data = try ZenSnapshot.render(view, dark: dark)
         XCTAssertNotNil(NSImage(data: data))

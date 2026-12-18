@@ -50,6 +50,17 @@ final class ImageSearchTests: XCTestCase {
             }
             let compact = try XCTUnwrap(text).filter { !$0.isWhitespace }
             XCTAssertTrue(compact.localizedCaseInsensitiveContains(word.filter { !$0.isWhitespace }))
+            if type == .tiff {
+                let url = try localFile("Sample.tiff", data)
+                let model = makeModel(recognize: ImageText.recognize)
+                defer { model.finish() }
+                model.setRecording(true)
+                model.query = word
+                model.filter = "Images"
+                copyFiles([url], into: model)
+                try await waitFor { model.current != nil }
+                XCTAssertEqual(model.current?.paths, [url])
+            }
         }
     }
 
@@ -209,5 +220,146 @@ final class ImageSearchTests: XCTestCase {
         XCTAssertTrue(model.history.items.isEmpty)
         let vault = try Vault(root: root, bundle: "fixture") { _, _ in key }
         XCTAssertTrue(try vault.load().items.isEmpty)
+    }
+}
+
+extension ImageSearchTests {
+    private func localFile(_ name: String, _ data: Data) throws -> URL {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let resolved = try XCTUnwrap(realpath(root.path, nil))
+        defer { free(resolved) }
+        let url = URL(fileURLWithPath: String(cString: resolved)).appendingPathComponent(name)
+        try data.write(to: url, options: .atomic)
+        return url
+    }
+
+    private func copyFiles(_ files: [URL], into model: Model, bundle: String = "com.apple.finder") {
+        board.clearContents()
+        XCTAssertTrue(board.writeObjects(files as [NSURL]))
+        model.poll(now: Date()) { ("Finder", bundle) }
+    }
+
+    @MainActor
+    func testFinderImageSharesOneRecordAcrossFiltersAndReplaysAsFile() async throws {
+        let pixels = try fixture("LIME")
+        let url = try localFile("Receipt.PNG", pixels)
+        let model = makeModel { data in
+            XCTAssertEqual(data, pixels)
+            return "LIME"
+        }
+        model.setRecording(true)
+        copyFiles([url], into: model)
+        let clip = try XCTUnwrap(model.current)
+        XCTAssertEqual(clip.kind, .files)
+        XCTAssertEqual(clip.paths, [url])
+        model.filter = "Images"
+        model.query = "receipt lime finder"
+        try await waitFor { model.current != nil }
+        let indexed = try XCTUnwrap(model.current)
+        XCTAssertNil(indexed.data)
+        let preview = try XCTUnwrap(indexed.fileThumbnail)
+        XCTAssertNotNil(NSImage(data: preview))
+        XCTAssertLessThanOrEqual(preview.count, 32768)
+        model.pin(indexed)
+        for filter in ["Files", "Images", "Pinned", "All"] {
+            model.filter = filter
+            XCTAssertEqual(model.results.map(\.id), [clip.id])
+        }
+        XCTAssertTrue(Board.write(indexed, to: board, plain: false))
+        XCTAssertEqual(board.readObjects(forClasses: [NSURL.self]) as? [URL], [url])
+        XCTAssertNil(board.data(forType: .png))
+        model.finish()
+
+        let vault = try Vault(root: root, bundle: "fixture") { _, _ in key }
+        let ciphertext = try Data(contentsOf: vault.location)
+        XCTAssertNil(ciphertext.range(of: preview))
+        XCTAssertNil(ciphertext.range(of: Data("LIME".utf8)))
+        try FileManager.default.removeItem(at: url)
+        let reopened = makeModel { _ in XCTFail("Must not reopen saved file paths"); return nil }
+        defer { reopened.finish() }
+        reopened.setRecording(true)
+        reopened.filter = "Images"
+        reopened.query = "lime"
+        let saved = try XCTUnwrap(reopened.current)
+        XCTAssertEqual(saved.id, clip.id)
+        let count = board.changeCount
+        XCTAssertFalse(Board.write(saved, to: board, plain: false))
+        XCTAssertEqual(board.changeCount, count)
+        reopened.remove(saved)
+        XCTAssertTrue(try vault.load().items.isEmpty)
+    }
+
+    @MainActor
+    func testFinderRecopyReplacesOCRAndKeepsPin() async throws {
+        let original = try fixture("Old")
+        let url = try localFile("Card.png", original)
+        let model = makeModel { $0 == original ? "Old" : "New" }
+        defer { model.finish() }
+        model.setRecording(true)
+        copyFiles([url], into: model)
+        try await waitFor { model.current?.imageText == "Old" }
+        let first = try XCTUnwrap(model.current)
+        model.pin(first)
+        try fixture("New").write(to: url, options: .atomic)
+        copyFiles([url], into: model)
+        try await waitFor { model.current?.imageText == "New" }
+        XCTAssertEqual(model.results.map(\.id), [first.id])
+        XCTAssertTrue(try XCTUnwrap(model.current).pinned)
+        model.query = "Old"
+        XCTAssertTrue(model.results.isEmpty)
+    }
+
+    @MainActor
+    func testFinderImageGroupPreservesAllPathsAndMixedCopiesStayFiles() async throws {
+        let first = try fixture("One")
+        let a = try localFile("A.png", first)
+        let b = try localFile("B.tiff", fixture("Two", type: .tiff))
+        let c = try localFile("C.txt", Data("Document".utf8))
+        let model = makeModel { $0 == first ? "One" : "Two" }
+        defer { model.finish() }
+        model.setRecording(true)
+        copyFiles([a, b], into: model)
+        model.filter = "Images"
+        model.query = "one two"
+        try await waitFor { model.current != nil }
+        let group = try XCTUnwrap(model.current)
+        XCTAssertTrue(Board.write(group, to: board, plain: false))
+        XCTAssertEqual(board.readObjects(forClasses: [NSURL.self]) as? [URL], [a, b])
+        copyFiles([a, c], into: model)
+        model.query = ""
+        XCTAssertEqual(model.results.map(\.id), [group.id])
+        model.filter = "Files"
+        XCTAssertEqual(model.results.count, 2)
+        XCTAssertFalse(FinderImage.accepts([a, c]))
+    }
+
+    func testFinderSkipsCloudPlaceholdersRemoteVolumesAndOversizedFiles() {
+        var info = stat()
+        info.st_mode = S_IFREG
+        info.st_size = 1
+        let local = UInt32(MNT_LOCAL)
+        XCTAssertTrue(FinderImage.eligible(info, volumeFlags: local))
+        XCTAssertFalse(FinderImage.eligible(info, volumeFlags: 0))
+        info.st_flags = UInt32(SF_DATALESS)
+        XCTAssertFalse(FinderImage.eligible(info, volumeFlags: local))
+        info.st_flags = 0
+        info.st_size = Int64(Board.maxSize + 1)
+        XCTAssertFalse(FinderImage.eligible(info, volumeFlags: local))
+    }
+
+    @MainActor
+    func testFinderRejectsLinksCorruptAndMissingFilesButKeepsThumbnailOnOCRFailure() async throws {
+        let source = try localFile("Original.png", fixture("Example"))
+        let link = source.deletingLastPathComponent().appendingPathComponent("Alias.png")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: source)
+        let corrupt = try localFile("Invalid.jpg", Data("invalid".utf8))
+        let missing = source.deletingLastPathComponent().appendingPathComponent("Missing.png")
+        for path in [link, corrupt, missing] {
+            let result = await FinderImage.index([path]) { _ in XCTFail("Unexpected OCR"); return nil }
+            XCTAssertNil(result)
+        }
+        let result = await FinderImage.index([source]) { _ in throw CocoaError(.featureUnsupported) }
+        XCTAssertEqual(result?.text, "")
+        XCTAssertNotNil(result?.thumbnail)
     }
 }

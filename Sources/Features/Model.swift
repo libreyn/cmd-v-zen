@@ -58,7 +58,9 @@ final class Model: ObservableObject {
     var excludedIDs: [String] { excluded.split(separator: ",").map(String.init) }
     var results: [Clip] {
         history.items.filter { clip in
-            (filter == "All" || filter == clip.kind.rawValue || (filter == "Pinned" && clip.pinned)) && clip.matches(query)
+            let included = filter == "All" || filter == clip.kind.rawValue || (filter == "Pinned" && clip.pinned)
+                || (filter == Kind.image.rawValue && clip.fileThumbnail != nil)
+            return included && clip.matches(query)
         }
     }
     var current: Clip? { results.first { $0.id == selected } ?? results.first }
@@ -67,6 +69,8 @@ final class Model: ObservableObject {
     private var saveTimer: Timer?
     private let recognize: (Data) async throws -> String?
     private var imageTask: (id: UUID, task: Task<Void, Never>)?
+    // Never open paths from old archives just because the user launches the app.
+    private var pendingFiles = Set<UUID>()
     private var failedImages = Set<UUID>()
     private var lastPrune = Date()
 
@@ -124,7 +128,7 @@ final class Model: ObservableObject {
         reader = nil
         pauseUntil = nil
         capture = enabled
-        if !enabled { stopIndexing() }
+        if !enabled { stopIndexing(); pendingFiles.removeAll() }
         if enabled { message = ""; start() }
     }
 
@@ -160,6 +164,11 @@ final class Model: ObservableObject {
         let (name, bundle) = source()
         guard let clip = reader?.take(source: name, bundle: bundle, excluded: excludedIDs) else { return }
         history.insert(clip)
+        if clip.kind == .files, let id = history.items.first?.id {
+            if imageTask?.id == id { stopIndexing() }
+            pendingFiles.remove(id)
+            if clip.bundle == "com.apple.finder" { pendingFiles.insert(id) }
+        }
         commit()
     }
 
@@ -174,6 +183,7 @@ final class Model: ObservableObject {
         lastPrune = now
         guard vault != nil else { return }
         if let id = imageTask?.id, !history.items.contains(where: { $0.id == id }) { stopIndexing() }
+        if !pendingFiles.isEmpty { pendingFiles.formIntersection(history.items.map(\.id)) }
         if !failedImages.isEmpty { failedImages.formIntersection(history.items.map(\.id)) }
         saveTimer?.invalidate()
         if history.items.isEmpty { save(); vault?.flush(); return }
@@ -194,23 +204,35 @@ final class Model: ObservableObject {
     private func indexNextImage() {
         guard recording, !finished, !demo, vault != nil, imageTask == nil,
               let clip = history.items.first(where: {
-                  $0.kind == .image && $0.imageText == nil && $0.data != nil && !failedImages.contains($0.id)
-              }), let data = clip.data else { return }
+                  pendingFiles.contains($0.id) ||
+                      ($0.kind == .image && $0.imageText == nil && $0.data != nil && !failedImages.contains($0.id))
+              }) else { return }
         let id = clip.id
         let task = Task(priority: .utility) { @MainActor [weak self, recognize] in
             guard !Task.isCancelled else { return }
-            let text = try? await recognize(data)
+            var thumbnail: Data?
+            var text: String?
+            if clip.kind == .files {
+                let result = await FinderImage.index(clip.paths, recognize: recognize)
+                thumbnail = result?.thumbnail
+                text = result?.text
+            } else if let data = clip.data {
+                text = try? await recognize(data)
+            }
             guard let self, !Task.isCancelled else { return }
+            self.pendingFiles.remove(id)
             self.imageTask = nil
             defer { self.indexNextImage() }
             guard let i = self.history.items.firstIndex(where: { $0.id == id }) else { return }
             guard let text else {
-                self.failedImages.insert(id) // Retry on next launch, never in a tight loop.
+                if clip.kind == .image { self.failedImages.insert(id) }
                 return
             }
             // Keep Return targeting the visible result if a newer image now matches.
-            if !self.query.isEmpty, self.selected == nil { self.selected = self.current?.id }
-            self.history.items[i].indexImageText(text)
+            if self.selected == nil, !self.query.isEmpty || self.filter == Kind.image.rawValue {
+                self.selected = self.current?.id
+            }
+            self.history.items[i].indexImageText(text, fileThumbnail: thumbnail)
             // Coalesce archive writes during backfill without delaying normal saves.
             if self.saveTimer?.isValid != true { self.scheduleSave(after: 5) }
         }
@@ -227,6 +249,7 @@ final class Model: ObservableObject {
     func finish() {
         finished = true
         stopIndexing()
+        pendingFiles.removeAll()
         reader = nil
         if saveTimer?.isValid == true { save() }
         saveTimer?.invalidate()

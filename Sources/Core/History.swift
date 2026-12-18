@@ -19,8 +19,13 @@ public struct Clip: Codable, Identifiable {
     // Like source, this is search metadata and must never displace clipboard content.
     public private(set) var imageText: String?
 
-    public mutating func indexImageText(_ value: String) {
-        guard kind == .image else { return }
+    // File clips remain references. The encrypted thumbnail is only for the picker.
+    public private(set) var fileThumbnail: Data?
+    public var thumbnail: Data? { kind == .image ? data : fileThumbnail }
+
+    public mutating func indexImageText(_ value: String, fileThumbnail: Data? = nil) {
+        guard kind == .image || (kind == .files && fileThumbnail != nil) else { return }
+        self.fileThumbnail = fileThumbnail
         imageText = String(value.prefix(4096))
     }
 
@@ -65,7 +70,8 @@ public struct History {
             let old = items.remove(at: i)
             new.pinned = old.pinned
             new.id = old.id
-            if let cached = old.imageText { new.indexImageText(cached) }
+            // A file can change at the same path. Only reuse immutable clipboard pixels.
+            if new.kind == .image, let cached = old.imageText { new.indexImageText(cached) }
         }
         items.insert(new, at: 0)
     }
