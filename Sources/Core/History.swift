@@ -71,7 +71,7 @@ public struct History {
             new.pinned = old.pinned
             new.id = old.id
             // A file can change at the same path. Only reuse immutable clipboard pixels.
-            if new.kind == .image, let cached = old.imageText { new.indexImageText(cached) }
+            if new.kind == .image, new.imageText == nil, let cached = old.imageText { new.indexImageText(cached) }
         }
         items.insert(new, at: 0)
     }

@@ -77,6 +77,7 @@ The CVZ case IDs are stable across product names so earlier test reports remain 
 | CVZ-015 | Full | macOS 27.3 scoped permission | [Paste policy](SettingsTests/PastePolicyTests.swift) |
 | CVZ-016 | Full | Search inside an image and reuse the original | [Image search](CoreTests/ImageSearchTests.swift) |
 | CVZ-017 | Full | Find a Finder image in both filters and paste the original file | [Finder images](CoreTests/ImageSearchTests.swift) |
+| CVZ-018 | Full | Filter sensitive copies before history and search | [Rules](CoreTests/SensitiveContentTests.swift), [capture](CoreTests/RecordingTests.swift) and [OCR](CoreTests/ImageSearchTests.swift) |
 
 ## 4. Run the cases
 
@@ -190,6 +191,16 @@ Use an isolated test account with recording on and Finder allowed. Save a small 
 4. With a disposable online-only placeholder image available, copy its file reference. Do not open or preview it in Finder. Check that it remains online-only and appears only in **Files** after ten seconds. Report this step as BLOCKED without an available placeholder.
 
 Delete only the fixture entries and disposable local files, then follow the cleanup steps below.
+
+### CVZ-018 · Ignore sensitive content
+
+Use a disposable account with no existing history. Use only the synthetic card number below and an allowed test editor. Never copy a real credential or payment card for this test.
+
+1. Confirm **Privacy → Ignore sensitive content** is on by default. Enable recording. Copy and pin a unique ordinary label.
+2. Copy `4242 4242 4242 4242`. Paste with Command-V into the test editor and verify the original digits. Open history and verify the pin remains and no new result appears.
+3. Repeat with a screenshot of the digits in large, clear type, then with a local PNG of the same screenshot copied in Finder. Wait for **Checking new copy…** to finish. Check **All**, **Files**, **Images** and search. Neither copy should appear.
+4. Copy `4242 4242 4242 4241` and a six-digit number separately. Both should appear. Turn off the filter, quit and reopen. Verify the switch remains off. Copy the original test number again and confirm it appears. Check an excluded app still contributes no new clips.
+5. Re-enable the filter. Confirm existing entries remain. Delete only these fixtures and follow the cleanup steps.
 
 ## 5. Clean up
 

@@ -1,14 +1,10 @@
 import Darwin
 import Foundation
 import ImageIO
+import History
 import UniformTypeIdentifiers
 
 enum FinderImage {
-    struct Result {
-        let thumbnail: Data
-        let text: String
-    }
-
     // A group stays a single paste action. Don't present a mixed selection as just pictures.
     static func accepts(_ paths: [URL]) -> Bool {
         !paths.isEmpty && paths.allSatisfy {
@@ -17,22 +13,26 @@ enum FinderImage {
         }
     }
 
-    static func index(_ paths: [URL], recognize: (Data) async throws -> String?) async -> Result? {
-        guard accepts(paths) else { return nil }
+    static func index(_ paths: [URL], filtering: Bool, recognize: (Data) async throws -> String?) async -> ClipInspection {
+        guard accepts(paths) else { return .original }
         var thumbnail: Data?
         var lines = ""
         for path in paths {
-            guard !Task.isCancelled else { return nil }
+            guard !Task.isCancelled else { return .original }
             guard let data = readLocal(path), let preview = makeThumbnail(data) else { continue }
             if thumbnail == nil { thumbnail = preview }
             if let text = try? await recognize(data), !text.isEmpty {
-                if !lines.isEmpty { lines.append("\n") }
-                lines.append(contentsOf: text.prefix(4096))
-                if lines.count >= 4096 { break }
+                // Check the whole selection, even after the search index is full.
+                if filtering && SensitiveContent.matches(text) { return .sensitive }
+                if lines.count < 4096 {
+                    if !lines.isEmpty { lines.append("\n") }
+                    lines.append(contentsOf: text.prefix(4096 - lines.count))
+                }
+                if !filtering && lines.count >= 4096 { break }
             }
         }
-        guard let thumbnail, !Task.isCancelled else { return nil }
-        return Result(thumbnail: thumbnail, text: String(lines.prefix(4096)))
+        guard let thumbnail, !Task.isCancelled else { return .original }
+        return .indexed(lines, thumbnail)
     }
 
     static func eligible(_ info: stat, volumeFlags: UInt32) -> Bool {

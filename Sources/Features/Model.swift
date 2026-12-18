@@ -26,7 +26,15 @@ final class Model: ObservableObject {
         didSet { if !demo && !finished { defaults?.set(shortcut, forKey: "shortcut") } }
     }
     @Published var ignoreSensitiveContent: Bool {
-        didSet { if !demo && !finished { defaults?.set(ignoreSensitiveContent, forKey: "ignoreSensitiveContent") } }
+        didSet {
+            guard !demo, !finished else { return }
+            defaults?.set(ignoreSensitiveContent, forKey: "ignoreSensitiveContent")
+            // Recheck any work started without filtering before adding search metadata.
+            if ignoreSensitiveContent && !oldValue {
+                stopInspection()
+                inspectNextCopy()
+            }
+        }
     }
     @Published var excluded: String {
         didSet { if !demo && !finished { defaults?.set(excluded, forKey: "excluded") } }
@@ -71,7 +79,14 @@ final class Model: ObservableObject {
     private var reader: ClipboardReader?
     private var saveTimer: Timer?
     private let recognize: (Data) async throws -> String?
-    private var imageTask: (id: UUID, task: Task<Void, Never>)?
+    // Unchecked copies are never part of History, even for a forced save or a pin.
+    private var pendingChecks: [Clip] = [] {
+        didSet {
+            if oldValue.isEmpty != pendingChecks.isEmpty { checkingCopy = !pendingChecks.isEmpty }
+        }
+    }
+    @Published private(set) var checkingCopy = false
+    private var inspectionTask: (id: UUID, task: Task<Void, Never>)?
     // Never open paths from old archives just because the user launches the app.
     private var pendingFiles = Set<UUID>()
     private var failedImages = Set<UUID>()
@@ -132,7 +147,7 @@ final class Model: ObservableObject {
         reader = nil
         pauseUntil = nil
         capture = enabled
-        if !enabled { stopIndexing(); pendingFiles.removeAll() }
+        if !enabled { discardPendingCopies() }
         if enabled { message = ""; start() }
     }
 
@@ -140,7 +155,7 @@ final class Model: ObservableObject {
         guard !finished, !demo, recording else { return }
         reader = nil
         pauseUntil = until
-        stopIndexing()
+        stopInspection()
     }
 
     func resume() {
@@ -148,7 +163,7 @@ final class Model: ObservableObject {
         // Start with the current change count so the last paused copy is never imported.
         reader = makeReader()
         pauseUntil = nil
-        indexNextImage()
+        inspectNextCopy()
     }
 
     func poll(from source: NSRunningApplication? = nil) {
@@ -167,10 +182,22 @@ final class Model: ObservableObject {
         }
         let (name, bundle) = source()
         guard let clip = reader?.take(source: name, bundle: bundle, excluded: excludedIDs) else { return }
-        if ignoreSensitiveContent && SensitiveContent.matches(clip.text) { return }
+        // A newer copy of a file supersedes any pending read of the same path.
+        if clip.kind == .files {
+            cancelPendingFiles(at: clip.paths)
+        }
+        if ignoreSensitiveContent {
+            if clip.requiresBackgroundCheck {
+                pendingChecks.append(clip)
+                trimPendingChecks()
+                inspectNextCopy()
+                return
+            }
+            if clip.hasSensitiveText { return }
+        }
         history.insert(clip)
         if clip.kind == .files, let id = history.items.first?.id {
-            if imageTask?.id == id { stopIndexing() }
+            if inspectionTask?.id == id { stopInspection() }
             pendingFiles.remove(id)
             if clip.bundle == "com.apple.finder" { pendingFiles.insert(id) }
         }
@@ -187,61 +214,103 @@ final class Model: ObservableObject {
     func persistTrimmed(now: Date) {
         lastPrune = now
         guard vault != nil else { return }
-        if let id = imageTask?.id, !history.items.contains(where: { $0.id == id }) { stopIndexing() }
+        trimPendingChecks()
+        if let id = inspectionTask?.id, !pendingChecks.contains(where: { $0.id == id }),
+           !history.items.contains(where: { $0.id == id }) { stopInspection() }
         if !pendingFiles.isEmpty { pendingFiles.formIntersection(history.items.map(\.id)) }
         if !failedImages.isEmpty { failedImages.formIntersection(history.items.map(\.id)) }
         saveTimer?.invalidate()
-        if history.items.isEmpty { save(); vault?.flush(); return }
-        scheduleSave(after: 0.45)
-        indexNextImage()
+        if history.items.isEmpty {
+            save()
+            vault?.flush()
+        } else {
+            scheduleSave(after: 0.45)
+        }
+        inspectNextCopy()
     }
 
     private func scheduleSave(after delay: TimeInterval) {
         saveTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in self?.save() }
     }
 
-    private func stopIndexing() {
-        imageTask?.task.cancel()
-        imageTask = nil
+    private func stopInspection() {
+        inspectionTask?.task.cancel()
+        inspectionTask = nil
     }
 
-    // Pull one image at a time from retained history. Never queue snapshots of deleted clips.
-    private func indexNextImage() {
-        guard recording, !finished, !demo, vault != nil, imageTask == nil,
-              let clip = history.items.first(where: {
-                  pendingFiles.contains($0.id) ||
-                      ($0.kind == .image && $0.imageText == nil && $0.data != nil && !failedImages.contains($0.id))
-              }) else { return }
+    func discardPendingCopies() {
+        stopInspection()
+        pendingFiles.removeAll()
+        pendingChecks.removeAll()
+    }
+
+    private func cancelPendingFiles(at paths: [URL]) {
+        if let id = inspectionTask?.id, pendingChecks.contains(where: { $0.id == id && $0.paths == paths }) {
+            stopInspection()
+        }
+        pendingChecks.removeAll { $0.paths == paths }
+    }
+
+    private func trimPendingChecks() {
+        guard !pendingChecks.isEmpty else { return }
+        var bytes = pendingChecks.reduce(0) { $0 + $1.bytes }
+        while bytes > limits.bytes || pendingChecks.count > limits.count {
+            let dropped = pendingChecks.removeFirst()
+            if inspectionTask?.id == dropped.id { stopInspection() }
+            bytes -= dropped.bytes
+        }
+    }
+
+    // One worker handles new copies first, then any missing archive search text.
+    private func inspectNextCopy() {
+        guard recording, !finished, !demo, vault != nil, inspectionTask == nil else { return }
+        let pending = pendingChecks.first
+        guard let clip = pending ?? history.items.first(where: {
+            pendingFiles.contains($0.id) ||
+                ($0.kind == .image && $0.imageText == nil && $0.data != nil && !failedImages.contains($0.id))
+        }) else { return }
         let id = clip.id
+        let filtering = pending != nil || ignoreSensitiveContent
         let task = Task(priority: .utility) { @MainActor [weak self, recognize] in
             guard !Task.isCancelled else { return }
-            var thumbnail: Data?
-            var text: String?
-            if clip.kind == .files {
-                let result = await FinderImage.index(clip.paths, recognize: recognize)
-                thumbnail = result?.thumbnail
-                text = result?.text
-            } else if let data = clip.data {
-                text = try? await recognize(data)
-            }
+            let result = await ClipInspection.inspect(clip, filtering: filtering, recognize: recognize)
             guard let self, !Task.isCancelled else { return }
             self.pendingFiles.remove(id)
-            self.imageTask = nil
-            defer { self.indexNextImage() }
+            self.inspectionTask = nil
+            defer { self.inspectNextCopy() }
+            if pending != nil {
+                self.pendingChecks.removeAll { $0.id == id }
+                if case .sensitive = result { return }
+                var ready = clip
+                if case let .indexed(text, thumbnail) = result {
+                    ready.indexImageText(text, fileThumbnail: thumbnail)
+                }
+                self.keepSelection()
+                self.history.insert(ready)
+                if ready.kind == .image, ready.imageText == nil, let saved = self.history.items.first {
+                    self.failedImages.insert(saved.id)
+                }
+                self.commit()
+                return
+            }
+            // Never delete existing history on upgrade. Suppress sensitive backfill only.
             guard let i = self.history.items.firstIndex(where: { $0.id == id }) else { return }
-            guard let text else {
+            guard case let .indexed(text, thumbnail) = result else {
                 if clip.kind == .image { self.failedImages.insert(id) }
                 return
             }
-            // Keep Return targeting the visible result if a newer image now matches.
-            if self.selected == nil, !self.query.isEmpty || self.filter == Kind.image.rawValue {
-                self.selected = self.current?.id
-            }
+            self.keepSelection()
             self.history.items[i].indexImageText(text, fileThumbnail: thumbnail)
-            // Coalesce archive writes during backfill without delaying normal saves.
             if self.saveTimer?.isValid != true { self.scheduleSave(after: 5) }
         }
-        imageTask = (id, task)
+        inspectionTask = (id, task)
+    }
+
+    private func keepSelection() {
+        // A background result must not change the target of Return during a search.
+        if selected == nil, !query.isEmpty || filter == Kind.image.rawValue {
+            selected = current?.id
+        }
     }
 
     func save() {
@@ -253,8 +322,7 @@ final class Model: ObservableObject {
     }
     func finish() {
         finished = true
-        stopIndexing()
-        pendingFiles.removeAll()
+        discardPendingCopies()
         reader = nil
         if saveTimer?.isValid == true { save() }
         saveTimer?.invalidate()
@@ -281,6 +349,7 @@ final class Model: ObservableObject {
     func remove(_ clip: Clip) {
         guard deletion == nil else { return }
         limitError = ""
+        if clip.kind == .files { cancelPendingFiles(at: clip.paths) }
         history.items.removeAll { $0.id == clip.id }
         selected = nil
         commit()

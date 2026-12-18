@@ -18,7 +18,7 @@ final class SensitiveContentTests: XCTestCase {
     func testCardNetworksChecksumsAndBoundaries() {
         for value in ["4242424242424242", "4242-4242-4242-4242", "4242 4242 4242 4242",
                       "378282246310005", "5555\u{202f}5555\u{202f}5555\u{202f}4444"] {
-            XCTAssertTrue(SensitiveContent.matches("결제 \(value)."))
+            XCTAssertTrue(SensitiveContent.matches("Payment \(value)."))
         }
         for ordinary in ["4242 4242 4242 4241", "0000000000000000", "123456", "Order 42424242424242420",
                          "123-4242-4242-4242-4242", "sk-project-name", "API key: sk-", "ghp_example",

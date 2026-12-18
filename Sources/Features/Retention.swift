@@ -81,6 +81,7 @@ extension Model {
             size = proposed.megabytes
         }
         if case .unpin(let id) = change { selected = kept.contains(id) ? id : nil }
+        if case .clear = change { discardPendingCopies() }
         history = next
         persistTrimmed(now: now)
     }

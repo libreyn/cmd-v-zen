@@ -4,25 +4,25 @@ import Foundation
 public enum SensitiveContent {
     // Require a recognizable format. Short prefixes, arbitrary passwords and OTPs
     // are too ambiguous to discard automatically.
-    private static let credentials = try! NSRegularExpression(pattern: [
+    private static let credentials = [
         #"-----BEGIN (?:(?:RSA|EC|DSA|OPENSSH|ENCRYPTED) )?PRIVATE KEY-----"#,
         #"-----BEGIN PGP PRIVATE KEY BLOCK-----"#,
         #"(?<![A-Za-z0-9])(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})"#,
         #"(?<![A-Za-z0-9])sk-(?:(?:proj|svcacct|admin|ant)-[A-Za-z0-9_-]{32,}|[A-Za-z0-9]{48,})"#,
         #"(?<![A-Za-z0-9])(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Z0-9])"#,
-        #"(?i)\baws_secret_access_key[\t "']{0,4}[:=][\t "']{0,4}[A-Za-z0-9/+]{40}(?![A-Za-z0-9/+])"#,
+        #"\b(?i:aws_secret_access_key)[\t "']{0,4}[:=][\t "']{0,4}[A-Za-z0-9/+]{40}(?![A-Za-z0-9/+])"#,
         #"(?<![A-Za-z0-9])(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{24,}"#,
         #"(?<![A-Za-z0-9])AIza[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])"#
-    ].joined(separator: "|"))
+    ].map { try! NSRegularExpression(pattern: $0) }
 
     private static let card = try! NSRegularExpression(
-        pattern: #"(?<![0-9])(?<![0-9][ \p{Zs}\-])[2-6](?:[ \p{Zs}\-]?[0-9]){12,18}(?![ \p{Zs}\-]?[0-9])"#
+        pattern: #"(?<![0-9])(?<![0-9][\p{Zs}\-])[2-6](?:[\p{Zs}\-]?[0-9]){12,18}(?![\p{Zs}\-]?[0-9])"#
     )
 
     public static func matches(_ text: String) -> Bool {
         let range = NSRange(text.startIndex..., in: text)
         guard range.length >= 13 else { return false }
-        if credentials.firstMatch(in: text, range: range) != nil { return true }
+        if credentials.contains(where: { $0.firstMatch(in: text, range: range) != nil }) { return true }
         var found = false
         card.enumerateMatches(in: text, range: range) { match, _, stop in
             guard let match, let range = Range(match.range, in: text) else { return }
