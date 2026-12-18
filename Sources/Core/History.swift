@@ -15,6 +15,20 @@ public struct Clip: Codable, Identifiable {
     public let text: String
     public let data: Data?
     public let paths: [URL]
+    // Optional for pre-OCR archives. An empty string means recognition found no text.
+    // Like source, this is search metadata and must never displace clipboard content.
+    public private(set) var imageText: String?
+
+    // File clips remain references. The encrypted thumbnail is only for the picker.
+    public private(set) var fileThumbnail: Data?
+    public var thumbnail: Data? { kind == .image ? data : fileThumbnail }
+
+    public mutating func indexImageText(_ value: String, fileThumbnail: Data? = nil) {
+        guard kind == .image || (kind == .files && fileThumbnail != nil) else { return }
+        self.fileThumbnail = fileThumbnail
+        imageText = String(value.prefix(4096))
+    }
+
     public var bytes: Int { text.utf8.count + (data?.count ?? 0) + paths.reduce(0) { $0 + $1.path.utf8.count } }
     public init(_ kind: Kind, _ text: String, source: String, bundle: String = "", data: Data? = nil, paths: [URL] = []) {
         self.kind = kind
@@ -27,7 +41,9 @@ public struct Clip: Codable, Identifiable {
 
     public func matches(_ query: String) -> Bool {
         query.split(whereSeparator: { $0.isWhitespace }).allSatisfy {
-            text.localizedStandardContains(String($0)) || source.localizedStandardContains(String($0))
+            let word = String($0)
+            return text.localizedStandardContains(word) || source.localizedStandardContains(word)
+                || imageText?.localizedStandardContains(word) == true
         }
     }
 }
@@ -54,6 +70,8 @@ public struct History {
             let old = items.remove(at: i)
             new.pinned = old.pinned
             new.id = old.id
+            // A file can change at the same path. Only reuse immutable clipboard pixels.
+            if new.kind == .image, let cached = old.imageText { new.indexImageText(cached) }
         }
         items.insert(new, at: 0)
     }

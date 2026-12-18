@@ -98,7 +98,7 @@ struct ClipPicker: View {
         HStack(spacing: 9) {
             Button { model.choose(clip, false) } label: {
                 HStack(spacing: 9) {
-                    if clip.kind == .image, let data = clip.data, let image = NSImage(data: data) {
+                    if let data = clip.thumbnail, let image = NSImage(data: data) {
                         Image(nsImage: image).resizable().scaledToFill().frame(width: 30, height: 30)
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                     } else {
@@ -150,6 +150,9 @@ private struct ClipDetail: View {
                 } else {
                     ScrollView {
                         if clip.kind == .files {
+                            if let data = clip.fileThumbnail, let image = NSImage(data: data) {
+                                Image(nsImage: image).resizable().scaledToFit().frame(maxHeight: 160)
+                            }
                             ForEach(clip.paths, id: \.self) { url in
                                 Label(url.path, systemImage: "doc").frame(maxWidth: .infinity, alignment: .leading)
                             }

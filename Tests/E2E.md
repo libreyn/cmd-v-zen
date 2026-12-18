@@ -75,6 +75,8 @@ The CVZ case IDs are stable across product names so earlier test reports remain 
 | CVZ-013 | Full | Missing file keeps the picker open | [Files](CoreTests/BoardTests.swift) |
 | CVZ-014 | Full | Upgrade with encrypted history | [Archive](CoreTests/VaultMigrationTests.swift) and [preferences](CoreTests/RecordingTests.swift) |
 | CVZ-015 | Full | macOS 27.3 scoped permission | [Paste policy](SettingsTests/PastePolicyTests.swift) |
+| CVZ-016 | Full | Search inside an image and reuse the original | [Image search](CoreTests/ImageSearchTests.swift) |
+| CVZ-017 | Full | Find a Finder image in both filters and paste the original file | [Finder images](CoreTests/ImageSearchTests.swift) |
 
 ## 4. Run the cases
 
@@ -171,6 +173,23 @@ Repeat from a disposable snapshot with denied key access, then one with both arc
 ### CVZ-015 · Access to individual targets
 
 On macOS 27.3 with [scoped permissions](https://developer.apple.com/news/?id=oqng0zjk), record the exact OS build. Use two distinct test apps with preconfigured allowed and denied access. Perform CVZ-001 in the allowed app and CVZ-009 in the denied app, then repeat in reverse order. Require no automatic input in the denied app. Record any system prompt separately. With explicit authorization and a timed fixture, revoke access between selection and dispatch and verify cancellation. Without that setup, mark revocation BLOCKED. Restore the test snapshot. Simulated policy tests do not establish device results.
+
+### CVZ-016 · Search words in a screenshot
+
+Use an isolated account with recording on and an empty history. In a disposable document, type **BLUEBERRY MARKET** in large black letters on white. Copy a screenshot of just these words as an image. A text or file copy is an invalid attempt. Open the picker, choose **Images** and type **blueberry**. Allow ten seconds for a single result without retyping. Press Tab to check the original preview. Use Return and the indicated paste mode in a blank rich document. Require the picture, with no extra text.
+
+Reopen the picker, pin the image and search for **market** in **Pinned**. Pause recording, repeat with a screenshot of **PINEAPPLE**, then resume. Expect no pineapple match and one market match. Delete only the test pin and verify that **blueberry** no longer matches in **All**. Close both documents without saving and follow the cleanup steps below.
+
+### CVZ-017 · Finder image files
+
+Use an isolated test account with recording on and Finder allowed. Save a small local PNG of **LIME MARKET** in large black letters on white as **Receipt.png**. Keep an empty destination folder. In Finder select the file and press Command-C. Copying pixels in an editor is an invalid attempt.
+
+1. Search for **receipt** in **All**. Expect one file. Within ten seconds, **lime** should find the same entry in **Files** and **Images**. Preview with Tab and check the thumbnail and path.
+2. Pin in **Images** and confirm the same pin in **Files**. Select the result with Return in the empty destination folder, using the indicated paste mode. Require a single file with the original name and identical bytes.
+3. Replace the source with a picture of **PEACH MARKET** and copy the file again. Expect one pinned entry, matching **peach** and no longer matching **lime**. Remove it from **Files** and check **Images** and **Pinned**.
+4. With a disposable online-only placeholder image available, copy its file reference. Do not open or preview it in Finder. Check that it remains online-only and appears only in **Files** after ten seconds. Report this step as BLOCKED without an available placeholder.
+
+Delete only the fixture entries and disposable local files, then follow the cleanup steps below.
 
 ## 5. Clean up
 

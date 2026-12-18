@@ -58,20 +58,29 @@ final class Model: ObservableObject {
     var excludedIDs: [String] { excluded.split(separator: ",").map(String.init) }
     var results: [Clip] {
         history.items.filter { clip in
-            (filter == "All" || filter == clip.kind.rawValue || (filter == "Pinned" && clip.pinned)) && clip.matches(query)
+            let included = filter == "All" || filter == clip.kind.rawValue || (filter == "Pinned" && clip.pinned)
+                || (filter == Kind.image.rawValue && clip.fileThumbnail != nil)
+            return included && clip.matches(query)
         }
     }
     var current: Clip? { results.first { $0.id == selected } ?? results.first }
     private var vault: Vault?
     private var reader: ClipboardReader?
     private var saveTimer: Timer?
+    private let recognize: (Data) async throws -> String?
+    private var imageTask: (id: UUID, task: Task<Void, Never>)?
+    // Never open paths from old archives just because the user launches the app.
+    private var pendingFiles = Set<UUID>()
+    private var failedImages = Set<UUID>()
     private var lastPrune = Date()
 
     // Passing nil gives offscreen fixtures the first-launch values without touching user preferences.
     init(defaults: UserDefaults? = .standard, storageID: String? = Bundle.main.bundleIdentifier,
          demo: Bool = false,
          openVault: @escaping (String?, Bool) throws -> Vault? = Vault.open,
+         recognize: @escaping (Data) async throws -> String? = ImageText.recognize,
          makeReader: @escaping () -> ClipboardReader = { ClipboardReader(.general) }) {
+        self.recognize = recognize
         self.openVault = openVault
         self.makeReader = makeReader
         self.demo = demo
@@ -119,6 +128,7 @@ final class Model: ObservableObject {
         reader = nil
         pauseUntil = nil
         capture = enabled
+        if !enabled { stopIndexing(); pendingFiles.removeAll() }
         if enabled { message = ""; start() }
     }
 
@@ -126,6 +136,7 @@ final class Model: ObservableObject {
         guard !finished, !demo, recording else { return }
         reader = nil
         pauseUntil = until
+        stopIndexing()
     }
 
     func resume() {
@@ -133,6 +144,7 @@ final class Model: ObservableObject {
         // Start with the current change count so the last paused copy is never imported.
         reader = makeReader()
         pauseUntil = nil
+        indexNextImage()
     }
 
     func poll(from source: NSRunningApplication? = nil) {
@@ -152,6 +164,11 @@ final class Model: ObservableObject {
         let (name, bundle) = source()
         guard let clip = reader?.take(source: name, bundle: bundle, excluded: excludedIDs) else { return }
         history.insert(clip)
+        if clip.kind == .files, let id = history.items.first?.id {
+            if imageTask?.id == id { stopIndexing() }
+            pendingFiles.remove(id)
+            if clip.bundle == "com.apple.finder" { pendingFiles.insert(id) }
+        }
         commit()
     }
 
@@ -165,9 +182,61 @@ final class Model: ObservableObject {
     func persistTrimmed(now: Date) {
         lastPrune = now
         guard vault != nil else { return }
+        if let id = imageTask?.id, !history.items.contains(where: { $0.id == id }) { stopIndexing() }
+        if !pendingFiles.isEmpty { pendingFiles.formIntersection(history.items.map(\.id)) }
+        if !failedImages.isEmpty { failedImages.formIntersection(history.items.map(\.id)) }
         saveTimer?.invalidate()
         if history.items.isEmpty { save(); vault?.flush(); return }
-        saveTimer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in self?.save() }
+        scheduleSave(after: 0.45)
+        indexNextImage()
+    }
+
+    private func scheduleSave(after delay: TimeInterval) {
+        saveTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in self?.save() }
+    }
+
+    private func stopIndexing() {
+        imageTask?.task.cancel()
+        imageTask = nil
+    }
+
+    // Pull one image at a time from retained history. Never queue snapshots of deleted clips.
+    private func indexNextImage() {
+        guard recording, !finished, !demo, vault != nil, imageTask == nil,
+              let clip = history.items.first(where: {
+                  pendingFiles.contains($0.id) ||
+                      ($0.kind == .image && $0.imageText == nil && $0.data != nil && !failedImages.contains($0.id))
+              }) else { return }
+        let id = clip.id
+        let task = Task(priority: .utility) { @MainActor [weak self, recognize] in
+            guard !Task.isCancelled else { return }
+            var thumbnail: Data?
+            var text: String?
+            if clip.kind == .files {
+                let result = await FinderImage.index(clip.paths, recognize: recognize)
+                thumbnail = result?.thumbnail
+                text = result?.text
+            } else if let data = clip.data {
+                text = try? await recognize(data)
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.pendingFiles.remove(id)
+            self.imageTask = nil
+            defer { self.indexNextImage() }
+            guard let i = self.history.items.firstIndex(where: { $0.id == id }) else { return }
+            guard let text else {
+                if clip.kind == .image { self.failedImages.insert(id) }
+                return
+            }
+            // Keep Return targeting the visible result if a newer image now matches.
+            if self.selected == nil, !self.query.isEmpty || self.filter == Kind.image.rawValue {
+                self.selected = self.current?.id
+            }
+            self.history.items[i].indexImageText(text, fileThumbnail: thumbnail)
+            // Coalesce archive writes during backfill without delaying normal saves.
+            if self.saveTimer?.isValid != true { self.scheduleSave(after: 5) }
+        }
+        imageTask = (id, task)
     }
 
     func save() {
@@ -179,6 +248,8 @@ final class Model: ObservableObject {
     }
     func finish() {
         finished = true
+        stopIndexing()
+        pendingFiles.removeAll()
         reader = nil
         if saveTimer?.isValid == true { save() }
         saveTimer?.invalidate()
