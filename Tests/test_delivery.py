@@ -38,6 +38,23 @@ class DeliveryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 d.candidate(invalid)
 
+    def test_renamed_repository_and_stable_release_assets(self):
+        self.assertEqual(r.REPO, "thezensuite/clipboard-zen")
+        self.assertEqual(self.p["CFBundleDisplayName"], "ClipboardZen")
+        self.assertEqual(self.p["SUFeedURL"], f"https://github.com/{r.REPO}/releases/latest/download/appcast-v2.xml")
+        self.assertEqual(r.files(self.p[r.VERSION])[0], f"CmdVZen-{self.p[r.VERSION]}-arm64.dmg")
+        workflows = r.ROOT / ".github/workflows"
+        for name in ("build", "plugin", "registry"):
+            caller = (workflows / f"{name}.yml").read_text()
+            self.assertIn(f"github.repository == '{r.REPO}'", caller)
+            self.assertNotIn("cmd-v-zen", caller)
+        registry = (workflows / "registry.yml").read_text()
+        self.assertIn(f'repo = "{r.REPO}"', registry)
+        self.assertIn('[endpoint, "clipboard-zen",', registry)
+        self.assertIn(f'asset = "{r.ASSET_PREFIX}-"', registry)
+        with self.assertRaises(ValueError):
+            d.assert_origin("thezensuite/cmd-v-zen", "refs/heads/main", "workflow_dispatch")
+
     def test_only_explicit_dispatch_can_publish(self):
         for repo, ref, event in [
             ("fork/app", "refs/heads/main", "push"),

@@ -1,4 +1,4 @@
-# CmdVZen end-to-end tests
+# ClipboardZen end-to-end tests
 
 Run these checks on a logged-in Mac with the requested build running. Follow the case index in order. An agent can use the application's accessibility tree and keyboard or pointer controls for the UI steps. Run shell commands from this repository's root.
 
@@ -26,12 +26,12 @@ Run this read-only preflight. Stop the installed-app checks if the process or bu
   sw_vers -productVersion
   uname -m
   git rev-parse HEAD
-  pid=$(pgrep -x CmdVZen || true)
+  pid=$(pgrep -x ClipboardZen || true)
   case "$pid" in
-    ""|*[!0-9]*) echo "Expected exactly one CmdVZen process" >&2; exit 2 ;;
+    ""|*[!0-9]*) echo "Expected exactly one ClipboardZen process" >&2; exit 2 ;;
   esac
   exe=$(ps -p "$pid" -o comm=)
-  app="${exe%/Contents/MacOS/CmdVZen}"
+  app="${exe%/Contents/MacOS/ClipboardZen}"
   test "$app" != "$exe"
   echo "$app"
   plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist"
@@ -52,9 +52,11 @@ Check **Settings → Clipboard** for **Save clipboard history**, the current sho
 
 ### Shared menu and settings checks
 
-Left-click the status icon and confirm clipboard history opens. Press Escape without selecting anything and verify the original window keeps focus. Reopen the panel and press ⌘, to open **Clipboard**. Check **System** last and confirm the version. Close the window, then right-click or Control-click the icon. Verify **Settings…** and **Quit CmdVZen** are present. Choose **Settings…** and confirm the first tab resets. Do not quit a user's app or change permissions, login items or update preferences during the check.
+Verify the status item tooltip and accessibility label read **ClipboardZen**. Left-click the status icon and confirm clipboard history opens. Press Escape without selecting anything and verify the original window keeps focus. Reopen the panel and press ⌘, to open **Clipboard** in **ClipboardZen Settings**. Check **System** last and confirm the version. Close the window, then right-click or Control-click the icon. Verify **Settings…** and **Quit ClipboardZen** are present. Choose **Settings…** and confirm the first tab resets. Do not quit a user's app or change permissions, login items or update preferences during the check.
 
 ## 3. Case index
+
+The CVZ case IDs are stable across product names so earlier test reports remain comparable.
 
 | ID | Scope | Observable behavior | Related tests |
 |---|---|---|---|
@@ -79,9 +81,9 @@ Left-click the status icon and confirm clipboard history opens. Press Escape wit
 ### Control checks
 
 - Run `./Tests/Live/window-guard.sh` with an Accessibility-enabled terminal. It uses two temporary windows and the checkout's paste-target logic. Expect exit 0 and `Passed` within 90 seconds. It never opens the installed picker or exercises an actual paste. Report its result separately from CVZ-002.
-- Start `./Tests/Live/editor.sh` in a separate terminal session. Keep it running. The [fixture](Live/TestEditor.swift) opens **CVZ Editor A** and **CVZ Editor B** for ten minutes. **New Sample** puts a fresh, bold `CVZ-…` token in A and selects it. **Clear Editors** empties both temporary windows and focuses A. Neither button writes to the clipboard. Verify both text areas and the controls before testing.
+- Start `./Tests/Live/editor.sh` in a separate terminal session. Keep it running. The [fixture](Live/TestEditor.swift) opens **ClipboardZen Editor A** and **ClipboardZen Editor B** for ten minutes. **New Sample** puts a fresh, bold `ClipboardZen-…` token in A and selects it. **Clear Editors** empties both temporary windows and focuses A. Neither button writes to the clipboard. Verify both text areas and the controls before testing.
 
-Use a new sample for each copy and keep its exact token in memory. Record token numbers, timing and counts only. Verify A is active before opening the picker. Use the configured shortcut or click the CmdVZen status icon. Search for the exact token and confirm a single matching row before any paste, pin or deletion. Cancel with Escape on a mismatch. Allow two seconds per UI transition unless a case specifies an earlier observation. Do not run the picker with `--demo` for these cases.
+Use a new sample for each copy and keep its exact token in memory. Record token numbers, timing and counts only. Verify A is active before opening the picker. Use the configured shortcut or click the ClipboardZen status icon. Search for the exact token and confirm a single matching row before any paste, pin or deletion. Cancel with Escape on a mismatch. Allow two seconds per UI transition unless a case specifies an earlier observation. Do not run the picker with `--demo` for these cases.
 
 ### CVZ-001 · Positive control for direct paste
 
@@ -92,13 +94,13 @@ Click **New Sample** and press Command-C. Open the picker immediately and observ
 Run CVZ-001 first, even when CVZ-002 is selected alone. Require a passing direct paste and run the control check. Use a driver that can hold Shift across Return and release it on a timer. The editor observes only the pasteboard change count and replay type while armed.
 
 1. Copy a new sample from A. Click **Arm Handoff**. Both fields must be empty and A must be focused. Within 30 seconds open the installed picker, filter to that token and verify **Paste to** names the editor.
-2. Hold Shift, press and release Return, then release Shift after about 300 ms. Always release Shift even if the panel closes early. The editor moves focus to B when CmdVZen writes its replay marker. Require the status **B focused while Shift held**. A missing marker, late focus change or holding Shift beyond the app's retry window invalidates this attempt.
+2. Hold Shift, press and release Return, then release Shift after about 300 ms. Always release Shift even if the panel closes early. The editor moves focus to B when ClipboardZen writes its replay marker. Require the status **B focused while Shift held**. A missing marker, late focus change or holding Shift beyond the app's retry window invalidates this attempt.
 3. After one second, check the window-change message and verify both text areas are empty and B is still active. A paste in either field is a failure. With B still focused, press Command-V once to prove the sample is available for manual paste. Verify B contains exactly the token. Clear both fields.
 4. Collect three valid attempts, at most five total. Record focus timing and delivery to A and B separately. If no driver can verify the timing, record BLOCKED. A successful control check alone cannot establish this result.
 
 ### CVZ-003 · Preview and cancel
 
-Copy a new sample and clear the editors. Open the picker, press Space with an empty query and verify the preview opens. Press Space again, then search for the token. Press Tab to reopen its preview. The preview must show the sample from CVZEditor. Press Tab to hide it. Append a nonmatching suffix and verify **No results**. Press Escape. The picker must close and both editors stay empty.
+Copy a new sample and clear the editors. Open the picker, press Space with an empty query and verify the preview opens. Press Space again, then search for the token. Press Tab to reopen its preview. The preview must show the sample from ClipboardZenEditor. Press Tab to hide it. Append a nonmatching suffix and verify **No results**. Press Escape. The picker must close and both editors stay empty.
 
 ### CVZ-004 · Observe the first result
 
@@ -116,7 +118,7 @@ Copy two samples, older then newer. Search for the older token and press Command
 
 ### CVZ-007 · Privacy settings
 
-Use a dedicated test session for changing recording or exclusions. Record the original settings. Add the running CVZEditor bundle under **Privacy → Add Application…**. Obtain its path from the running editor process. Copy a new sample there, keep the editor active for at least one second and confirm the token is absent. Remove only this test exclusion. A fresh copy must appear. Pause **Save clipboard history**, copy another token and resume. The paused copy must stay absent. Verify one fresh copy after resume. Restore the initial settings even if a check fails.
+Use a dedicated test session for changing recording or exclusions. Record the original settings. Add the running ClipboardZenEditor bundle under **Privacy → Add Application…**. Obtain its path from the running editor process. Copy a new sample there, keep the editor active for at least one second and confirm the token is absent. Remove only this test exclusion. A fresh copy must appear. Pause **Save clipboard history**, copy another token and resume. The paused copy must stay absent. Verify one fresh copy after resume. Restore the initial settings even if a check fails.
 
 ### CVZ-008 · Protected pasteboard marker
 
@@ -125,7 +127,7 @@ Only in an expendable clipboard session, verify that a normal synthetic copy fro
 ```sh
 swift -e '
 import AppKit
-let token = "CVZ-protected-" + UUID().uuidString
+let token = "ClipboardZen-protected-" + UUID().uuidString
 let item = NSPasteboardItem()
 item.setString(token, forType: .string)
 item.setString("1", forType: .init("org.nspasteboard.ConcealedType"))
@@ -138,7 +140,7 @@ Search the picker for the exact generated token and expect **No results**. Reope
 
 ### CVZ-009 · Settings and fallback
 
-Right-click CmdVZen, choose **Settings…** and verify the **Clipboard**, **Privacy** and **System** tabs and displayed version. Check the stored shortcut without changing it. For the fallback, use a test installation already lacking Accessibility or a target with no identifiable window. Never revoke a user's permission. With **Copy · Then ⌘V** in the footer, select a verified test clip. Within one second verify the access or window message suggests ⌘V without exposing the clip or taking focus. Neither editor should receive input automatically. Focus A, press Command-V and verify exactly one copy. Report the settings result separately when the fallback condition is unavailable.
+Right-click ClipboardZen, choose **Settings…** and verify the **Clipboard**, **Privacy** and **System** tabs and displayed version. Check the stored shortcut without changing it. For the fallback, use a test installation already lacking Accessibility or a target with no identifiable window. Never revoke a user's permission. With **Copy · Then ⌘V** in the footer, select a verified test clip. Within one second verify the access or window message suggests ⌘V without exposing the clip or taking focus. Neither editor should receive input automatically. Focus A, press Command-V and verify exactly one copy. Report the settings result separately when the fallback condition is unavailable.
 
 ### CVZ-010 · Review retention and unpin
 
@@ -180,7 +182,7 @@ If restoring a personal clipboard, guard against a newer copy using the change c
 
 Use **PASS** for a verified outcome, **FAIL** for a mismatch after valid setup, **BLOCKED** for a missing prerequisite or interrupted observation and **NOT RUN** for a selected case that was skipped. Give a reason for each incomplete case. Continue independent cases when safe. Keep the first failure and every retry, even if a retry passes. Only report an overall pass after every selected case passes and cleanup succeeds.
 
-Save an English report as `<run-folder>/CmdVZen/report.md`. Include the date, scope, macOS version, CPU, running app path, version, build, test commit and both unit results. Record one row per selected case. For a fix, include the failing build, the retested build and the observed difference.
+Save an English report as `<run-folder>/ClipboardZen/report.md`. Include the date, scope, macOS version, CPU, running app path, version, build, test commit and both unit results. Record one row per selected case. For a fix, include the failing build, the retested build and the observed difference.
 
 | ID | Result | Valid / attempted | Expected | Observed and evidence | Cleanup |
 |---|---|---|---|---|---|

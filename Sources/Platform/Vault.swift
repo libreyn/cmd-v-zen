@@ -6,7 +6,7 @@ import History
 struct Vault {
     let location: URL
     let key: SymmetricKey
-    private let writer = DispatchQueue(label: "com.thezensuite.CmdVZen.history.writer", qos: .utility)
+    private let writer = DispatchQueue(label: "com.thezensuite.ClipboardZen.history.writer", qos: .utility)
 
     // Viewing paused history must never provision a key for a first-time user.
     static func open(storageID: String?, create: Bool) throws -> Vault? {

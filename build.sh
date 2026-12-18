@@ -14,7 +14,7 @@ case "$mode" in
     *) echo "Usage: ./build.sh [dev|release]" >&2; exit 2 ;;
 esac
 mkdir -p "$out"
-name=CmdVZen
+name=$(plutil -extract product raw ZenApp.json)
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 app="$stage/image/$name.app"
@@ -45,13 +45,15 @@ else
 fi
 ln -s /Applications "$stage/image/Applications"
 version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
-name="CmdVZen-$version-$(uname -m).dmg"
-hdiutil create -quiet -volname CmdVZen -srcfolder "$stage/image" -format UDZO "$stage/$name"
+prefix=$name
+if [[ "$mode" == release ]]; then prefix=$(plutil -extract releaseAssetPrefix raw ZenApp.json); fi
+image="$prefix-$version-$(uname -m).dmg"
+hdiutil create -quiet -volname "$name" -srcfolder "$stage/image" -format UDZO "$stage/$image"
 if [[ "$mode" == release ]]; then
-    ./notarize.sh submit "$stage/$name"
+    ./notarize.sh submit "$stage/$image"
 fi
-hdiutil verify -quiet "$stage/$name"
-mv "$stage/$name" "$out/"
-if [[ -e "$out/CmdVZen.app" ]]; then mv "$out/CmdVZen.app" "$stage/old.app"; fi
+hdiutil verify -quiet "$stage/$image"
+mv "$stage/$image" "$out/"
+if [[ -e "$out/$name.app" ]]; then mv "$out/$name.app" "$stage/old.app"; fi
 mv "$app" "$out/"
-(cd "$out" && shasum -a 256 "$name" > "$name.sha256")
+(cd "$out" && shasum -a 256 "$image" > "$image.sha256")

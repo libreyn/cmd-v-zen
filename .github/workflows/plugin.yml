@@ -14,7 +14,7 @@ concurrency:
 jobs:
   plan:
     if: >-
-      github.repository == 'thezensuite/cmd-v-zen' && github.ref == 'refs/heads/main' &&
+      github.repository == 'thezensuite/clipboard-zen' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
         (github.event.workflow_run.event == 'workflow_dispatch' &&
          github.event.workflow_run.conclusion == 'success' &&

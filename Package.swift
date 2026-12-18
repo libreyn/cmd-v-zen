@@ -2,7 +2,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "CmdVZen",
+    name: "ClipboardZen",
     platforms: [.macOS(.v14)],
     products: [.library(name: "ClipboardModule", targets: ["ClipboardModule"])],
     dependencies: [
@@ -22,7 +22,7 @@ let package = Package(
             path: "Sources", exclude: ["Core", "Launcher"], sources: ["App", "Features", "Platform"]
         ),
         .executableTarget(
-            name: "CmdVZen",
+            name: "ClipboardZen",
             dependencies: ["ClipboardModule", .product(name: "ZenModule", package: "zen-kit")],
             path: "Sources/Launcher",
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]

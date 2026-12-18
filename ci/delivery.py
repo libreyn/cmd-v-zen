@@ -46,7 +46,8 @@ def candidate(previous):
     delta = rank(version) - rank(base)
     check(rank(previous[1:]) >= rank(base) and delta > 0, "Refuse a version rollback")
     p = r.info(ROOT)
-    check(p["CFBundleIdentifier"] == SPEC["bundleID"] and SPEC["repository"] == r.REPO,
+    check(p["CFBundleIdentifier"] == SPEC["bundleID"] and SPEC["repository"] == r.REPO
+          and SPEC["product"] == r.APP,
           "Unexpected application identity")
     p[r.VERSION] = version
     p[r.BUILD] = str(build + delta)

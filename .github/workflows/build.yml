@@ -47,7 +47,7 @@ jobs:
 
   reuse:
     if: >-
-      github.repository == 'thezensuite/cmd-v-zen' && github.event_name == 'workflow_dispatch' &&
+      github.repository == 'thezensuite/clipboard-zen' && github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main' && inputs.operation == 'rehearse'
     runs-on: ubuntu-24.04
     permissions:
@@ -99,7 +99,7 @@ jobs:
   deliver:
     needs: [validate, reuse, test]
     if: >-
-      !cancelled() && needs.validate.result == 'success' && github.repository == 'thezensuite/cmd-v-zen' && github.ref == 'refs/heads/main' &&
+      !cancelled() && needs.validate.result == 'success' && github.repository == 'thezensuite/clipboard-zen' && github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch' && inputs.previous != '' &&
       ((inputs.operation == 'rehearse' &&
         (needs.test.result == 'success' ||

@@ -1,5 +1,9 @@
 # Releasing from protected main
 
+## Product identity
+
+Build and verify `ClipboardZen.app/Contents/MacOS/ClipboardZen` from `thezensuite/clipboard-zen`. The release DMG, checksum and v1 plugin keep the `CmdVZen` asset prefix for existing download clients. Local developer disk images use the display name. The signed legacy feed in `ci/legacy.xml` is byte-for-byte historical. Preserve the bundle IDs and signing account in `ZenApp.json`. The production feed remains `appcast-v2.xml`.
+
 ## One-time setup
 
 1. Require a PR, resolved conversations and the three existing GitHub Actions matrix checks on main, including for administrators. Disable force pushes, deletion and direct pushes. For a solo maintainer zero external approvals allows merging your own PR. Require independent review if other people gain write access.
