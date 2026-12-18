@@ -19,7 +19,7 @@ import AppKit
         let windows = (1...2).map { n in
             let window = NSWindow(contentRect:NSRect(x:200+n*40, y:200+n*40, width:300, height:100),
                                   styleMask:[.titled,.closable], backing:.buffered, defer:false)
-            window.title = "CmdVZen test \(n)"
+            window.title = "ClipboardZen test \(n)"
             window.makeKeyAndOrderFront(nil)
             return window
         }

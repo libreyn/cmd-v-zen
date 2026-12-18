@@ -14,7 +14,7 @@ concurrency:
 jobs:
   announce:
     if: >-
-      github.repository == 'thezensuite/cmd-v-zen' && github.ref == 'refs/heads/main' &&
+      github.repository == 'thezensuite/clipboard-zen' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.head_repository.full_name == github.repository))
@@ -32,7 +32,7 @@ jobs:
         shell: python
         run: |
           import json, os, re, subprocess, urllib.parse, urllib.request
-          repo = "thezensuite/cmd-v-zen"
+          repo = "thezensuite/clipboard-zen"
           def api(path):
               return json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/{path}"]))
           if os.environ["GITHUB_EVENT_NAME"] == "workflow_run":
@@ -48,12 +48,13 @@ jobs:
               not re.fullmatch(r"v[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}", tag) or
               api("commits/" + tag)["sha"] != release["target_commitish"]):
               raise SystemExit("Expected a stable tag with unchanged source")
+          # The pinned v1 SDK uses this catalog key in the file name and signing identifier.
           asset = "CmdVZen-" + tag[1:] + "-plugin-v1-arm64.dylib"
           item, = [a for a in release["assets"] if a["name"] == asset and a["state"] == "uploaded"]
           if not re.fullmatch("sha256:[0-9a-f]{64}", item["digest"]):
               raise SystemExit("Missing GitHub artifact digest")
           endpoint = "https://thezensuite.com/hooks/plugin"
-          audience = "/".join([endpoint, "cmd-v-zen", tag[1:], item["digest"][7:]])
+          audience = "/".join([endpoint, "clipboard-zen", tag[1:], item["digest"][7:]])
           url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&" + urllib.parse.urlencode({"audience":audience})
           def send(url, token, method):
               request = urllib.request.Request(url, method=method, headers={"Authorization":"Bearer " + token,

@@ -3,7 +3,7 @@ import AppKit
 // Interactive fixture for installed-app tests. It never sends keystrokes,
 // opens user documents or reads the contents of the system clipboard.
 final class TestEditor: NSObject {
-    let token = "CVZ-" + UUID().uuidString.prefix(8)
+    let token = "ClipboardZen-" + UUID().uuidString.prefix(8)
     let status = NSTextField(labelWithString: "Ready")
     var windows = [NSWindow]()
     var editors = [NSTextView]()
@@ -26,7 +26,7 @@ final class TestEditor: NSObject {
             let x = index == 0 ? area.midX - width - 6 : area.midX + 6
             let frame = NSRect(x: x, y: area.midY - 100, width: width, height: 200)
             let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
-            window.title = "CVZ Editor " + name
+            window.title = "ClipboardZen Editor " + name
             let view = NSStackView()
             view.orientation = .vertical
             view.spacing = 8
@@ -79,7 +79,7 @@ final class TestEditor: NSObject {
         status.stringValue = text + " selected. Copy with Command-C."
     }
 
-    // A replay marker is written before CmdVZen queues its paste. Hold Shift
+    // A replay marker is written before ClipboardZen queues its paste. Hold Shift
     // through confirmation so the agent can verify that B focused in time.
     @objc func arm() {
         clear()

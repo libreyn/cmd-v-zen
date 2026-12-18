@@ -15,10 +15,11 @@ import time
 import xml.etree.ElementTree as ET
 
 
-APP = "CmdVZen"
-REPO = "thezensuite/cmd-v-zen"
+APP = "ClipboardZen"
+REPO = "thezensuite/clipboard-zen"
 UNIVERSAL = False
 ROOT = Path(__file__).resolve().parent
+ASSET_PREFIX = json.loads((ROOT / "ZenApp.json").read_text())["releaseAssetPrefix"]
 BASE = f"https://github.com/{REPO}"
 SPARKLE = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
 VERSION = "CFBundleShortVersionString"
@@ -64,13 +65,13 @@ def next_version(old, requested):
 
 
 def files(version):
-    dmg = f"{APP}-{version}{'' if UNIVERSAL else '-arm64'}.dmg"
+    dmg = f"{ASSET_PREFIX}-{version}{'' if UNIVERSAL else '-arm64'}.dmg"
     return dmg, dmg + ".sha256", "appcast.xml"
 
 
 def info(folder):
     p = plistlib.loads((folder / "Info.plist").read_bytes())
-    require(p["CFBundleName"] == APP and p["CFBundleExecutable"] == APP, "Wrong app")
+    require(p["CFBundleName"] == p["CFBundleDisplayName"] == p["CFBundleExecutable"] == APP, "Wrong app")
     require(p["SUFeedURL"] == BASE + "/releases/latest/download/appcast.xml", "Wrong update URL")
     require(p["SUPublicEDKey"] and all(p[k] for k in (
         "SURequireSignedFeed", "SURequireFeedBundleIdentifier", "SUVerifyUpdateBeforeExtraction"
@@ -93,11 +94,14 @@ def bump(folder, version):
 
     readme = folder / "README.md"
     doc = readme.read_text()
-    for prefix in ("releases/download/v", f"{APP}-", f"{APP} ", "Version "):
-        doc = re.sub(re.escape(prefix + old) + r"(?![0-9])", prefix + version, doc)
-    for asset in files(version)[:2]:
-        require(f"{BASE}/releases/download/v{version}/{asset})" in doc,
-                f"Missing README link for {asset}")
+    # Leave the signed legacy release and its original asset names intact.
+    start, end = "<!-- current-downloads -->", "<!-- /current-downloads -->"
+    require(doc.count(start) == doc.count(end) == 1 and doc.index(start) < doc.index(end),
+            "Missing current download section")
+    dmg, checksum, _ = files(version)
+    url = f"{BASE}/releases/download/v{version}"
+    links = f"[Download {APP} {version}]({url}/{dmg}) · [SHA-256]({url}/{checksum})"
+    doc = doc.split(start)[0] + start + "\n" + links + "\n" + end + doc.split(end)[1]
     plist.write_text(xml)
     readme.write_text(doc)
     return p

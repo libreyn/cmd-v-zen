@@ -1,21 +1,25 @@
-<p align="center"><img src="Resources/AppIcon.png" width="108" alt="CmdVZen icon"></p>
-<h1 align="center">CmdVZen</h1>
+<p align="center"><img src="Resources/AppIcon.png" width="108" alt="ClipboardZen icon"></p>
+<h1 align="center">ClipboardZen</h1>
 <p align="center">Search, preview and reuse your clipboard history on macOS.</p>
 <p align="center">macOS 14+ · Apple silicon · English · GPL-3.0-only</p>
 
-![CmdVZen showing sample clips and a link preview](docs/preview.png)
+![ClipboardZen showing sample clips and a link preview](docs/preview.png)
 
 ## Download
 
-[Latest release and downloads](https://github.com/thezensuite/cmd-v-zen/releases/latest)
+<!-- current-downloads -->
+[Latest release and downloads](https://github.com/thezensuite/clipboard-zen/releases/latest)
+<!-- /current-downloads -->
 
-**Upgrading from v0.3.1 or earlier?** Quit CmdVZen and install the latest notarized DMG manually once. The new bundle ID uses a separate signed update feed. Check Accessibility and login settings after launch. If macOS prompts for Keychain access, confirm the app identity before allowing it to open your existing encrypted history.
+ClipboardZen was previously called CmdVZen. Download filenames keep the original prefix for compatibility. The app inside the new disk image is ClipboardZen.app. Quit the previous copy before replacing it. The rename keeps the same bundle ID, preferences, history and update channel. Keep only one copy running.
+
+**Upgrading from v0.3.1 or earlier?** Quit the old app and install the latest notarized DMG manually once. The new bundle ID uses a separate signed update feed. Check Accessibility and login settings after launch. If macOS prompts for Keychain access, confirm the app identity before allowing it to open your existing encrypted history.
 
 <details>
 <summary>Last release with the previous bundle ID</summary>
 
 
-[Download CmdVZen 0.3.1](https://github.com/thezensuite/cmd-v-zen/releases/download/v0.3.1/CmdVZen-0.3.1-arm64.dmg) · [SHA-256](https://github.com/thezensuite/cmd-v-zen/releases/download/v0.3.1/CmdVZen-0.3.1-arm64.dmg.sha256) · [Releases](https://github.com/thezensuite/cmd-v-zen/releases)
+[Download CmdVZen 0.3.1](https://github.com/thezensuite/clipboard-zen/releases/download/v0.3.1/CmdVZen-0.3.1-arm64.dmg) · [SHA-256](https://github.com/thezensuite/clipboard-zen/releases/download/v0.3.1/CmdVZen-0.3.1-arm64.dmg.sha256) · [Releases](https://github.com/thezensuite/clipboard-zen/releases)
 
 </details>
 
@@ -23,7 +27,7 @@ Releases through v0.3.1 are ad hoc signed and have not been notarized by Apple. 
 
 ## Get started
 
-1. Open the DMG and drag CmdVZen to Applications. Launch it from there.
+1. Open the DMG and drag ClipboardZen to Applications. Launch it from there.
 2. Open Privacy and add apps you want to exclude before recording anything.
 3. Turn on **Save clipboard history** in Clipboard. Only new copies are collected.
 4. Copy a few items. Press Shift-Command-V or click the overlapping squares in the menu bar to open the picker. Right-click the menu bar icon for settings and Quit.
@@ -79,7 +83,7 @@ Run `./Tests/Live/window-guard.sh` on an idle Mac from a terminal with Accessibi
 
 ## Build
 
-Run `swift test` with Xcode 15.3 or newer, then `./build.sh` to produce a native-architecture app and DMG in dist. The tests use separate named pasteboards. Run `dist/CmdVZen.app/Contents/MacOS/CmdVZen --demo` for a sample panel without clipboard capture. Demo mode skips update checks.
+Run `swift test` with Xcode 15.3 or newer, then `./build.sh` to produce a native-architecture app and DMG in dist. The tests use separate named pasteboards. Run `dist/ClipboardZen.app/Contents/MacOS/ClipboardZen --demo` for a sample panel without clipboard capture. Demo mode skips update checks.
 
 For your own distribution, configure your own Sparkle key, bundle ID, feed and release URLs before building. The release script expects a matching private key in the login Keychain under the configured signing account. Never commit a private key.
 
@@ -97,7 +101,7 @@ This source uses `com.thezensuite.CmdVZen`. Quit the previous app before testing
 
 Existing encrypted history keeps its original directory and Keychain service. New archives use the new bundle ID. If both archives exist, recording stops instead of merging or overwriting them. Never reset the key to recover a locked archive.
 
-Existing installations use the original signed feed and bundle ID. Quit the older app and install the first notarized release with the new ID manually. The CI release keeps the original appcast.xml and signs a separate appcast-v2.xml for subsequent updates. Keep the existing product key and account in ZenApp.json.
+Installations through v0.3.1 use the original signed feed and bundle ID. Quit the older app and install the first notarized release with the new ID manually. The CI release keeps the original appcast.xml and signs a separate appcast-v2.xml for subsequent updates. Keep the existing product key and account in ZenApp.json.
 
 ### Release automation
 
@@ -107,9 +111,9 @@ For a local rehearsal, run `./release.py patch` on a clean feature branch with t
 
 ## License
 
-Starting with v0.3.1, CmdVZen is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). Earlier releases through v0.3.0 retain their MIT terms. The [notices](NOTICE) preserve the original copyright and permission notice.
+Starting with v0.3.1, ClipboardZen is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). Earlier releases through v0.3.0 retain their MIT terms. The [notices](NOTICE) preserve the original copyright and permission notice.
 
-For the corresponding source, open the [release for your version](https://github.com/thezensuite/cmd-v-zen/releases) and download **Source code (zip)** or **Source code (tar.gz)**. The app includes the license and notices for CmdVZen, ZenKit and Sparkle in `Contents/Resources`.
+For the corresponding source, open the [release for your version](https://github.com/thezensuite/clipboard-zen/releases) and download **Source code (zip)** or **Source code (tar.gz)**. The app includes the license and notices for ClipboardZen, ZenKit and Sparkle in `Contents/Resources`.
 
 ---
 
@@ -117,7 +121,7 @@ Part of [Zen Suite](https://github.com/thezensuite).
 
 ## Standalone app and library
 
-The CmdVZen executable and an embedding host use the same ClipboardModule library product.
+The ClipboardZen executable and an embedding host use the same ClipboardModule library product.
 Import ClipboardModule and ZenModule, then register ClipboardModule() with ZenModuleHost.
 Registration is inert. Start shared services once in the host, enable the module explicitly,
 and await disable or shutdown before discarding it. Embedded settings use an isolated domain.

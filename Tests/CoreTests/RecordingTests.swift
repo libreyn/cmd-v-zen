@@ -32,6 +32,36 @@ final class RecordingTests: XCTestCase {
         XCTAssertTrue(board.setString(text, forType: .string))
     }
 
+    func testRenameReopensTheShippedArchiveWithoutEnablingRecording() throws {
+        let shippedID = "com.thezensuite.CmdVZen"
+        let before = try Vault(root: root, bundle: shippedID) { _, _ in key }
+        var archive = History()
+        var item = Clip(.text, "Synthetic pin", source: "Fixture")
+        item.pinned = true
+        archive.insert(item)
+        let sealed = try archive.sealed(key: key)
+        try sealed.write(to: before.location)
+        defaults.setPersistentDomain(["capture": false, "excluded": "fixture.private",
+                                      "shortcut": 3, "days": 30], forName: domain)
+        let renamed = Model(defaults: defaults, storageID: BundleMigration.current, openVault: { [self] id, create in
+            XCTAssertFalse(create)
+            return try Vault(root: root, bundle: XCTUnwrap(id)) { service, mayCreate in
+                XCTAssertEqual(service, shippedID)
+                XCTAssertFalse(mayCreate)
+                return key
+            }
+        }, makeReader: { [self] in XCTFail("Recording is off"); return ClipboardReader(board) })
+        renamed.start()
+        XCTAssertFalse(renamed.recording)
+        XCTAssertEqual(renamed.excludedIDs, ["fixture.private"])
+        XCTAssertEqual(renamed.shortcut, 3)
+        XCTAssertEqual(renamed.days, 30)
+        XCTAssertTrue(renamed.loadHistory(create: false))
+        XCTAssertEqual(renamed.history.items.filter(\.pinned).map(\.id), [item.id])
+        renamed.finish()
+        XCTAssertEqual(try Data(contentsOf: before.location), sealed)
+    }
+
     func testTimedPauseSurvivesRestartAndSkipsPausedCopies() throws {
         let now = Date()
         let model = newModel()

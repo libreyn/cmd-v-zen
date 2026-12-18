@@ -3,7 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 export LC_ALL=C
 version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
-asset="CmdVZen-$version-arm64.dmg"
+prefix=$(plutil -extract releaseAssetPrefix raw ZenApp.json)
+asset="$prefix-$version-arm64.dmg"
 test "$(uname -m)" = arm64
 case "${1:-release}" in
     release)
@@ -11,6 +12,16 @@ case "${1:-release}" in
         ./notarize.sh verify-image "dist/$name"
         ;;
     dev)
+        # Local developer builds use the app name. Stage the stable release name
+        # only inside the disposable release checkout after verifying the build.
+        dev="$(plutil -extract product raw ZenApp.json)-$version-arm64.dmg"
+        (
+            cd dist
+            shasum -a 256 -c "$dev.sha256"
+            # Do not replace an older download in a developer's working directory.
+            ln "$dev" "$asset"
+            (set -C; shasum -a 256 "$asset" > "$asset.sha256")
+        )
         name="$asset"
         ;;
     *) echo "Usage: ./sign-release.sh [dev|release]" >&2; exit 2 ;;
@@ -26,7 +37,7 @@ test "$("$tools/generate_keys" --account "$account" -p)" = "$expected"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 cp "dist/$name" "$stage/"
-base="https://github.com/thezensuite/cmd-v-zen/releases/download/v$version"
+base="https://github.com/thezensuite/clipboard-zen/releases/download/v$version"
 "$tools/generate_appcast" --account "$account" --download-url-prefix "$base/" "$stage"
 grep -Fq "$base/$asset" "$stage/appcast.xml"
 grep -Fq "<sparkle:bundleIdentifier>$bundle</sparkle:bundleIdentifier>" "$stage/appcast.xml"
