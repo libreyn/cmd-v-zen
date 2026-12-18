@@ -25,6 +25,9 @@ final class Model: ObservableObject {
     @Published var shortcut: Int {
         didSet { if !demo && !finished { defaults?.set(shortcut, forKey: "shortcut") } }
     }
+    @Published var ignoreSensitiveContent: Bool {
+        didSet { if !demo && !finished { defaults?.set(ignoreSensitiveContent, forKey: "ignoreSensitiveContent") } }
+    }
     @Published var excluded: String {
         didSet { if !demo && !finished { defaults?.set(excluded, forKey: "excluded") } }
     }
@@ -94,6 +97,7 @@ final class Model: ObservableObject {
         size = defaults?.object(forKey: "size") as? Int ?? 50
         center = defaults?.object(forKey: "center") as? Bool ?? false
         shortcut = defaults?.object(forKey: "shortcut") as? Int ?? 0
+        ignoreSensitiveContent = defaults?.object(forKey: "ignoreSensitiveContent") as? Bool ?? true
         excluded = defaults?.object(forKey: "excluded") as? String ??
             "com.apple.Passwords,com.apple.keychainaccess,com.agilebits.onepassword7,com.1password.1password,com.bitwarden.desktop"
     }
@@ -163,6 +167,7 @@ final class Model: ObservableObject {
         }
         let (name, bundle) = source()
         guard let clip = reader?.take(source: name, bundle: bundle, excluded: excludedIDs) else { return }
+        if ignoreSensitiveContent && SensitiveContent.matches(clip.text) { return }
         history.insert(clip)
         if clip.kind == .files, let id = history.items.first?.id {
             if imageTask?.id == id { stopIndexing() }

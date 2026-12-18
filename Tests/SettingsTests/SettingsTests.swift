@@ -27,6 +27,10 @@ final class SettingsTests: XCTestCase {
         preferences.set("example.editor", forKey: "excluded")
         let saved = Model(defaults: preferences)
         XCTAssertTrue(saved.capture)
+        XCTAssertTrue(saved.ignoreSensitiveContent)
+        saved.ignoreSensitiveContent = false
+        XCTAssertFalse(Model(defaults: preferences).ignoreSensitiveContent)
+        XCTAssertTrue(Model(defaults: nil).ignoreSensitiveContent)
         XCTAssertEqual(saved.excludedIDs, ["example.editor"])
         XCTAssertNil(preferences.persistentDomain(forName: domain)?["days"])
         saved.days = 14
@@ -54,7 +58,16 @@ final class SettingsTests: XCTestCase {
         for (tab, name) in [(ZenSection.primary, "clipboard"), (.secondary, "privacy"), (.system, "system")] {
             let view = Settings(model: model, services: services, initial: tab,
                                 applicationName: { installed[$0] })
-            try ZenSnapshot.verify(view, name: name, directory: directory, record: record)
+            do {
+                try ZenSnapshot.verify(view, name: name, directory: directory, record: record)
+            } catch {
+                // A light mismatch stops verify before the dark render. Keep both for CI review.
+                if let path = ProcessInfo.processInfo.environment["ZEN_SNAPSHOT_OUTPUT"], !path.isEmpty {
+                    let dark = URL(fileURLWithPath: path).appendingPathComponent(name + "-dark.png")
+                    try ZenSnapshot.render(view, dark: true).write(to: dark, options: .atomic)
+                }
+                throw error
+            }
         }
         XCTAssertTrue(model.history.items.isEmpty)
     }
