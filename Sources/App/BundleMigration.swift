@@ -29,9 +29,8 @@ enum BundleMigration {
         defaults.setPersistentDomain(existing.merging(result) { current, _ in current }, forName: target)
     }
 
-    // Users can update the three utilities independently.
+    // Preserve aliases for independently updated utilities.
     private static let aliases = [
-        "io.github.chanjeon-dev.AltTabZen": "com.thezensuite.SwitchZen",
         "io.github.chanjeon-dev.BarZen": "com.thezensuite.BarZen"
     ]
 }

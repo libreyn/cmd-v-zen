@@ -13,7 +13,7 @@ final class BundleMigrationTests: XCTestCase {
         BundleMigration.run(defaults: defaults, source: source, target: target)
         XCTAssertNil(defaults.object(forKey: "capture"))
         defaults.setPersistentDomain(["capture": true, "center": true, "unrelated": "skip",
-                                      "excluded": "third.party,io.github.chanjeon-dev.BarZen,io.github.chanjeon-dev.AltTabZen",
+                                      "excluded": "third.party,io.github.chanjeon-dev.BarZen,com.thezensuite.SwitchZen",
                                       "SUEnableAutomaticChecks": false], forName: source)
         defaults.set(false, forKey: "center")
         BundleMigration.run(defaults: defaults, source: source, target: target)
@@ -22,9 +22,9 @@ final class BundleMigrationTests: XCTestCase {
         XCTAssertEqual(defaults.object(forKey: "SUEnableAutomaticChecks") as? Bool, false)
         let ids = try XCTUnwrap(defaults.string(forKey: "excluded")).split(separator: ",")
         XCTAssertEqual(Set(ids), ["third.party", "io.github.chanjeon-dev.BarZen",
-                                  "io.github.chanjeon-dev.AltTabZen", "com.thezensuite.BarZen",
+                                  "com.thezensuite.BarZen",
                                   "com.thezensuite.SwitchZen"])
-        XCTAssertEqual(ids.count, 5)
+        XCTAssertEqual(ids.count, 4)
         XCTAssertNil(defaults.object(forKey: "unrelated"))
         defaults.removeObject(forKey: "capture")
         BundleMigration.run(defaults: defaults, source: source, target: target)
