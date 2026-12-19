@@ -48,8 +48,8 @@ jobs:
               not re.fullmatch(r"v[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}", tag) or
               api("commits/" + tag)["sha"] != release["target_commitish"]):
               raise SystemExit("Expected a stable tag with unchanged source")
-          # The pinned v1 SDK uses this catalog key in the file name and signing identifier.
-          asset = "CmdVZen-" + tag[1:] + "-plugin-v1-arm64.dylib"
+          # Match the product name checked before signing the plugin.
+          asset = "ClipboardZen-" + tag[1:] + "-plugin-v1-arm64.dylib"
           item, = [a for a in release["assets"] if a["name"] == asset and a["state"] == "uploaded"]
           if not re.fullmatch("sha256:[0-9a-f]{64}", item["digest"]):
               raise SystemExit("Missing GitHub artifact digest")

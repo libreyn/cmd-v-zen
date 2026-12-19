@@ -11,19 +11,7 @@
 [Latest release and downloads](https://github.com/thezensuite/clipboard-zen/releases/latest)
 <!-- /current-downloads -->
 
-ClipboardZen was previously called CmdVZen. Download filenames keep the original prefix for compatibility. The app inside the new disk image is ClipboardZen.app. Quit the previous copy before replacing it. The rename keeps the same bundle ID, preferences, history and update channel. Keep only one copy running.
-
-**Upgrading from v0.3.1 or earlier?** Quit the old app and install the latest notarized DMG manually once. The new bundle ID uses a separate signed update feed. Check Accessibility and login settings after launch. If macOS prompts for Keychain access, confirm the app identity before allowing it to open your existing encrypted history.
-
-<details>
-<summary>Last release with the previous bundle ID</summary>
-
-
-[Download CmdVZen 0.3.1](https://github.com/thezensuite/clipboard-zen/releases/download/v0.3.1/CmdVZen-0.3.1-arm64.dmg) · [SHA-256](https://github.com/thezensuite/clipboard-zen/releases/download/v0.3.1/CmdVZen-0.3.1-arm64.dmg.sha256) · [Releases](https://github.com/thezensuite/clipboard-zen/releases)
-
-</details>
-
-Releases through v0.3.1 are ad hoc signed and have not been notarized by Apple. If macOS blocks one of those downloads, review the app in System Settings → Privacy & Security after the first launch attempt. Only use Open Anyway if you trust the source. macOS may ask you to grant Accessibility or Keychain access again after an update.
+**Moving from v0.3.4 or earlier?** Quit the previous app, disable its login item and install ClipboardZen manually. This build uses a new bundle ID. Settings, exclusions and encrypted history stay with the previous installation. Review exclusions before turning recording back on. Check Accessibility and launch at login after installation.
 
 ## Get started
 
@@ -101,13 +89,9 @@ The app pins [ZenKit](https://github.com/thezensuite/zen-kit) in Swift Package M
 
 Run `swift test` for the logic and offscreen UI tests. CI runs on macOS 15, 26 and 27. Each host renders synthetic views and compares its reviewed [reference set](https://github.com/thezensuite/zen-kit/blob/ecd4b0d5fe8db76eda55b4eb88c61ca8e301ee9b/DESIGN.md#compatibility) when present. Run `python3 -B Tests/verify_app.py` after resolving dependencies to check metadata, the icon master and tracked text. [Device E2E](Tests/E2E.md) is separate.
 
-### Bundle migration
+### App identity
 
-This source uses `com.thezensuite.CmdVZen`. Quit the previous app before testing a replacement. The first launch imports missing preferences once and leaves the original domain intact. Check Accessibility and launch at login again in System Settings. macOS may require fresh approval.
-
-Existing encrypted history keeps its original directory and Keychain service. New archives use the new bundle ID. If both archives exist, recording stops instead of merging or overwriting them. Never reset the key to recover a locked archive.
-
-Installations through v0.3.1 use the original signed feed and bundle ID. Quit the older app and install the first notarized release with the new ID manually. The CI release keeps the original appcast.xml and signs a separate appcast-v2.xml for subsequent updates. Keep the existing product key and account in ZenApp.json.
+The standalone app uses `com.thezensuite.ClipboardZen` for preferences, encrypted history and the Keychain service. The embedded module has its own storage. Never reset a key to recover a locked archive.
 
 ### Release automation
 

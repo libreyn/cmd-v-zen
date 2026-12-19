@@ -19,7 +19,6 @@ APP = "ClipboardZen"
 REPO = "thezensuite/clipboard-zen"
 UNIVERSAL = False
 ROOT = Path(__file__).resolve().parent
-ASSET_PREFIX = json.loads((ROOT / "ZenApp.json").read_text())["releaseAssetPrefix"]
 BASE = f"https://github.com/{REPO}"
 SPARKLE = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
 VERSION = "CFBundleShortVersionString"
@@ -65,7 +64,7 @@ def next_version(old, requested):
 
 
 def files(version):
-    dmg = f"{ASSET_PREFIX}-{version}{'' if UNIVERSAL else '-arm64'}.dmg"
+    dmg = f"{APP}-{version}{'' if UNIVERSAL else '-arm64'}.dmg"
     return dmg, dmg + ".sha256", "appcast.xml"
 
 
@@ -94,7 +93,6 @@ def bump(folder, version):
 
     readme = folder / "README.md"
     doc = readme.read_text()
-    # Leave the signed legacy release and its original asset names intact.
     start, end = "<!-- current-downloads -->", "<!-- /current-downloads -->"
     require(doc.count(start) == doc.count(end) == 1 and doc.index(start) < doc.index(end),
             "Missing current download section")

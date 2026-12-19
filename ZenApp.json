@@ -1,10 +1,9 @@
 {
   "product": "ClipboardZen",
-  "releaseAssetPrefix": "CmdVZen",
   "module": "ClipboardModule",
   "repository": "thezensuite/clipboard-zen",
-  "bundleID": "com.thezensuite.CmdVZen",
-  "sparkleSigningAccount": "dev.chanjeon.CmdVZen",
+  "bundleID": "com.thezensuite.ClipboardZen",
+  "sparkleSigningAccount": "dev.chanjeon.ClipboardZen",
   "primaryTab": "Clipboard",
   "secondaryTab": "Privacy",
   "symbol": "copy",

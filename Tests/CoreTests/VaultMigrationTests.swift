@@ -4,6 +4,24 @@ import XCTest
 @testable import ClipboardModule
 
 final class VaultMigrationTests: XCTestCase {
+    func testStandaloneIgnoresUnrelatedArchives() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let other = root.appendingPathComponent("test.unrelated")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let archive = other.appendingPathComponent("history.bin")
+        let original = try History().sealed(key: SymmetricKey(size: .bits256))
+        try original.write(to: archive)
+        let fresh = try Vault(root: root, bundle: BundleMigration.current) { service, canCreate in
+            XCTAssertEqual(service, "com.thezensuite.ClipboardZen")
+            XCTAssertTrue(canCreate)
+            return SymmetricKey(size: .bits256)
+        }
+        XCTAssertEqual(fresh.location, root.appendingPathComponent("com.thezensuite.ClipboardZen/history.bin"))
+        XCTAssertTrue(try fresh.load().items.isEmpty)
+        XCTAssertEqual(try Data(contentsOf: archive), original)
+    }
+
     func testEmbeddedHistoryUsesItsOwnKeyAndArchive() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
