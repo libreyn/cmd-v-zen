@@ -50,7 +50,7 @@ public struct Clip: Codable, Identifiable {
 
 public struct History {
     // Older builds must also recognize a replay after a downgrade or app switch.
-    public static let replayTypes = ["com.thezensuite.cmdvzen.replay", "org.clipboardzen.replay"]
+    public static let replayTypes = ["com.thezensuite.clipboardzen.replay", "org.clipboardzen.replay"]
 
     public var items: [Clip] = []
     public init() {}

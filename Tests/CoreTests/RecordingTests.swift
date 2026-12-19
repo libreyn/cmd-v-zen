@@ -32,9 +32,9 @@ final class RecordingTests: XCTestCase {
         XCTAssertTrue(board.setString(text, forType: .string))
     }
 
-    func testRenameReopensTheShippedArchiveWithoutEnablingRecording() throws {
-        let shippedID = "com.thezensuite.CmdVZen"
-        let before = try Vault(root: root, bundle: shippedID) { _, _ in key }
+    func testReopeningClipboardZenArchiveDoesNotEnableRecording() throws {
+        let standaloneID = "com.thezensuite.ClipboardZen"
+        let before = try Vault(root: root, bundle: standaloneID) { _, _ in key }
         var archive = History()
         var item = Clip(.text, "Synthetic pin", source: "Fixture")
         item.pinned = true
@@ -43,22 +43,22 @@ final class RecordingTests: XCTestCase {
         try sealed.write(to: before.location)
         defaults.setPersistentDomain(["capture": false, "excluded": "fixture.private",
                                       "shortcut": 3, "days": 30], forName: domain)
-        let renamed = Model(defaults: defaults, storageID: BundleMigration.current, openVault: { [self] id, create in
+        let reopened = Model(defaults: defaults, storageID: BundleMigration.current, openVault: { [self] id, create in
             XCTAssertFalse(create)
             return try Vault(root: root, bundle: XCTUnwrap(id)) { service, mayCreate in
-                XCTAssertEqual(service, shippedID)
+                XCTAssertEqual(service, standaloneID)
                 XCTAssertFalse(mayCreate)
                 return key
             }
         }, makeReader: { [self] in XCTFail("Recording is off"); return ClipboardReader(board) })
-        renamed.start()
-        XCTAssertFalse(renamed.recording)
-        XCTAssertEqual(renamed.excludedIDs, ["fixture.private"])
-        XCTAssertEqual(renamed.shortcut, 3)
-        XCTAssertEqual(renamed.days, 30)
-        XCTAssertTrue(renamed.loadHistory(create: false))
-        XCTAssertEqual(renamed.history.items.filter(\.pinned).map(\.id), [item.id])
-        renamed.finish()
+        reopened.start()
+        XCTAssertFalse(reopened.recording)
+        XCTAssertEqual(reopened.excludedIDs, ["fixture.private"])
+        XCTAssertEqual(reopened.shortcut, 3)
+        XCTAssertEqual(reopened.days, 30)
+        XCTAssertTrue(reopened.loadHistory(create: false))
+        XCTAssertEqual(reopened.history.items.filter(\.pinned).map(\.id), [item.id])
+        reopened.finish()
         XCTAssertEqual(try Data(contentsOf: before.location), sealed)
     }
 

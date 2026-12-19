@@ -38,22 +38,24 @@ class DeliveryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 d.candidate(invalid)
 
-    def test_renamed_repository_and_stable_release_assets(self):
+    def test_repository_and_clipboardzen_release_assets(self):
         self.assertEqual(r.REPO, "thezensuite/clipboard-zen")
         self.assertEqual(self.p["CFBundleDisplayName"], "ClipboardZen")
         self.assertEqual(self.p["SUFeedURL"], f"https://github.com/{r.REPO}/releases/latest/download/appcast-v2.xml")
-        self.assertEqual(r.files(self.p[r.VERSION])[0], f"CmdVZen-{self.p[r.VERSION]}-arm64.dmg")
+        self.assertEqual(r.files(self.p[r.VERSION])[0], f"ClipboardZen-{self.p[r.VERSION]}-arm64.dmg")
         workflows = r.ROOT / ".github/workflows"
         for name in ("build", "plugin", "registry"):
             caller = (workflows / f"{name}.yml").read_text()
             self.assertIn(f"github.repository == '{r.REPO}'", caller)
-            self.assertNotIn("cmd-v-zen", caller)
+        plugin = (workflows / "plugin.yml").read_text()
+        self.assertIn(f'test "$PRODUCT" = {r.APP}', plugin)
+        self.assertIn(f'"{r.APP}-$VERSION-plugin-v1-arm64.dylib"', plugin)
         registry = (workflows / "registry.yml").read_text()
         self.assertIn(f'repo = "{r.REPO}"', registry)
         self.assertIn('[endpoint, "clipboard-zen",', registry)
-        self.assertIn(f'asset = "{r.ASSET_PREFIX}-"', registry)
+        self.assertIn(f'asset = "{r.APP}-"', registry)
         with self.assertRaises(ValueError):
-            d.assert_origin("thezensuite/cmd-v-zen", "refs/heads/main", "workflow_dispatch")
+            d.assert_origin("thezensuite/another-app", "refs/heads/main", "workflow_dispatch")
 
     def test_only_explicit_dispatch_can_publish(self):
         for repo, ref, event in [
@@ -92,7 +94,6 @@ class DeliveryTests(unittest.TestCase):
         name, checksum, _ = r.files(self.p[r.VERSION])
         (self.out / name).write_bytes(b"test")
         (self.out / checksum).write_text(f"{r.digest(self.out / name)}  {name}\n")
-        (self.out / d.OLD).write_bytes(d.LEGACY.read_bytes())
         channel = ET.Element("channel")
         ET.SubElement(channel, r.SPARKLE + "bundleIdentifier").text = self.p["CFBundleIdentifier"]
         item = ET.SubElement(channel, "item")
@@ -106,7 +107,15 @@ class DeliveryTests(unittest.TestCase):
         rss = ET.Element("rss")
         rss.append(channel)
         ET.ElementTree(rss).write(self.out / d.FEED)
+        (self.out / d.MIRROR).write_bytes((self.out / d.FEED).read_bytes())
         return d.verify_set(self.out, self.p)
+
+    def test_feeds_must_match_even_when_both_parse(self):
+        self.fixture()
+        feed = self.out / d.MIRROR
+        feed.write_bytes(feed.read_bytes() + b"\n")
+        with self.assertRaisesRegex(ValueError, "feeds differ"):
+            d.verify_set(self.out, self.p)
 
     def test_no_extra_files_or_tampering(self):
         digests = self.fixture()

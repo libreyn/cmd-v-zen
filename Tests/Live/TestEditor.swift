@@ -97,7 +97,7 @@ final class TestEditor: NSObject {
             }
             guard board.changeCount != before,
                   board.types?.contains(where: {
-                      $0.rawValue == "com.thezensuite.cmdvzen.replay" || $0.rawValue == "org.clipboardzen.replay"
+                      $0.rawValue == "com.thezensuite.clipboardzen.replay" || $0.rawValue == "org.clipboardzen.replay"
                   }) == true else { return }
             timer.invalidate()
             focus(1)

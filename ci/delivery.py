@@ -5,30 +5,22 @@ import os
 from pathlib import Path
 import plistlib
 import re
-import shutil
 import sys
 import tempfile
-import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import release as r
 
-LEGACY = ROOT / "ci/legacy.xml"
-LEGACY_HASH = "e8bb7c00651548fb10f00fa8c865a101eaa2694e9bd35eac8088d75171334be4"
 FEED = "appcast-v2.xml"
-OLD = "appcast.xml"
+MIRROR = "appcast.xml"
 SPEC = json.loads((ROOT / "ZenApp.json").read_text())
 check = r.require
 
 
 def baseline():
-    check(r.digest(LEGACY) == LEGACY_HASH, "Previous signed feed changed")
-    channel = ET.parse(LEGACY).find("channel")
-    check(channel.findtext(r.SPARKLE + "bundleIdentifier") == SPEC["sparkleSigningAccount"],
-          "Unexpected legacy identity")
-    item = channel.find("item")
-    return item.findtext(r.SPARKLE + "shortVersionString"), int(item.findtext(r.SPARKLE + "version"))
+    # Last public release before the bundle ID change.
+    return "0.3.4", 10
 
 
 def candidate(previous):
@@ -129,15 +121,11 @@ def validate_dmg(dmg, p):
 
 def verify_set(folder, p):
     name, checksum, _ = r.files(p[r.VERSION])
-    names = {name, checksum, OLD, FEED}
+    names = {name, checksum, MIRROR, FEED}
     check({x.name for x in folder.iterdir()} == names, "Incomplete or unexpected assets")
     check(all((folder / x).is_file() and not (folder / x).is_symlink() for x in names), "Invalid asset")
-    check(r.digest(folder / OLD) == LEGACY_HASH, "Legacy feed mismatch")
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        for item in (name, checksum, FEED):
-            shutil.copyfile(folder / item, root / (OLD if item == FEED else item))
-        r.verify(root, p)
+    check(r.digest(folder / MIRROR) == r.digest(folder / FEED), "Signed update feeds differ")
+    r.verify(folder, p)
     return {item: "sha256:" + r.digest(folder / item) for item in names}
 
 
@@ -193,8 +181,9 @@ def publish(previous, folder):
     check(not r.release_for(tag), "Existing release or draft requires inspection")
     check(not r.api("git/matching-refs/tags/" + tag), "Tag already exists")
     r.gh("create", tag, "--draft", "--target", sha, "--title", f"{r.APP} {p[r.VERSION]}",
-         "--generate-notes", "--notes", "Developer ID signed and notarized. Users of the former bundle ID "
-         "must quit the previous app and install this DMG once. Check Accessibility and login settings.",
+         "--generate-notes", "--notes", "Developer ID signed and notarized. Users on v0.3.4 or earlier "
+         "must quit the previous app and install manually. Settings and history do not transfer. "
+         "Review exclusions before enabling recording.",
          *(folder / name for name in sorted(digests)))
     draft = r.wait_for_draft(tag, sha, assets=digests)
     draft_ok(draft, tag, sha, digests)

@@ -39,12 +39,12 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(spec["product"], r.APP)
         for field in ("CFBundleDisplayName", "CFBundleName", "CFBundleExecutable"):
             self.assertEqual(self.original[field], r.APP)
-        self.assertEqual(spec["sparkleSigningAccount"], "dev.chanjeon.CmdVZen")
-        self.assertEqual(r.files("1.2.3")[0], "CmdVZen-1.2.3-arm64.dmg")
+        self.assertEqual(spec["sparkleSigningAccount"], "dev.chanjeon.ClipboardZen")
+        self.assertEqual(r.files("1.2.3")[0], "ClipboardZen-1.2.3-arm64.dmg")
         self.assertEqual(spec["bundleID"], self.original["CFBundleIdentifier"])
         self.assertEqual(self.original["SUFeedURL"], r.BASE + "/releases/latest/download/appcast.xml")
         self.assertIn(r.BASE + "/releases/download/v$version", (r.ROOT / "sign-release.sh").read_text())
-        self.assertEqual(self.original["CFBundleIdentifier"], "com.thezensuite.CmdVZen")
+        self.assertEqual(self.original["CFBundleIdentifier"], "com.thezensuite.ClipboardZen")
         self.assertEqual(self.original["SUPublicEDKey"], "89NcZn3DP8VsS7xpusNxZi8Kjx6nlfKrELkvd22MbrI=")
         migration = (r.ROOT / "Sources/App/BundleMigration.swift").read_text()
         self.assertIn(f'static let previous = "{spec["sparkleSigningAccount"]}"', migration)
@@ -80,7 +80,6 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("Download ClipboardZen " + self.version, readme)
         before = (r.ROOT / "README.md").read_text().split("<!-- /current-downloads -->")[1]
         self.assertEqual(readme.split("<!-- /current-downloads -->")[1], before)
-        self.assertIn("/v0.3.1/CmdVZen-0.3.1-arm64.dmg)", readme)
 
     def test_broken_download_link_leaves_both_files_unchanged(self):
         doc = self.root / "README.md"

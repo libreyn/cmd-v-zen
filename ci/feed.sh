@@ -16,7 +16,7 @@ repo=$(plutil -extract repository raw ZenApp.json)
 "$tools/generate_appcast" --ed-key-file "$key" \
     --download-url-prefix "https://github.com/$repo/releases/download/v$version/" "$out"
 test -s "$out/appcast-v2.xml"
-cp ci/legacy.xml "$out/appcast.xml"
+cp "$out/appcast-v2.xml" "$out/appcast.xml"
 (cd "$out" && shasum -a 256 "$name" > "$name.sha256")
 "$RUNNER_TEMP/verify" Info.plist "$out/appcast-v2.xml" "$out/$name"
 python3 -B ci/delivery.py verify

@@ -73,7 +73,7 @@ The CVZ case IDs are stable across product names so earlier test reports remain 
 | CVZ-011 | Full | Timed and manual pauses survive restart | [Recording](CoreTests/RecordingTests.swift) |
 | CVZ-012 | Full | Clipboard replacement cancels paste | [Paste policy](SettingsTests/PastePolicyTests.swift) |
 | CVZ-013 | Full | Missing file keeps the picker open | [Files](CoreTests/BoardTests.swift) |
-| CVZ-014 | Full | Upgrade with encrypted history | [Archive](CoreTests/VaultMigrationTests.swift) and [preferences](CoreTests/RecordingTests.swift) |
+| CVZ-014 | Full | Separate encrypted history and restart | [Archive](CoreTests/VaultMigrationTests.swift) and [preferences](CoreTests/RecordingTests.swift) |
 | CVZ-015 | Full | macOS 27.3 scoped permission | [Paste policy](SettingsTests/PastePolicyTests.swift) |
 | CVZ-016 | Full | Search inside an image and reuse the original | [Image search](CoreTests/ImageSearchTests.swift) |
 | CVZ-017 | Full | Find a Finder image in both filters and paste the original file | [Finder images](CoreTests/ImageSearchTests.swift) |
@@ -165,11 +165,11 @@ Pass CVZ-001 first. Hold Shift across Return as in CVZ-002 without switching win
 
 Copy a disposable file in Finder, move it to a new path, then copy a control token. Choose the original file clip. Expect a file warning, the picker still open and no automatic input. Cancel and paste manually to verify the control token. Restore the original path and verify the file can be selected again. Remove the test file and its history row.
 
-### CVZ-014 · Upgrade an isolated installation
+### CVZ-014 · Verify isolated storage and restart
 
-Require an authorized test installation and a restorable account snapshot. On v0.3.1 prepare one pin, a recent token, a custom shortcut and an excluded app. Test both recording states from separate snapshots. Quit and install the candidate manually. Verify bundle identity before responding to Keychain prompts. Check the two tokens, pin, shortcut, exclusion and recording preference after two launches. Check login status separately. With recording on, only new, non-excluded copies should be added.
+Use an authorized test account with a restorable snapshot. In v0.3.4 create a synthetic pin, an exclusion and a custom shortcut. Quit and record a checksum of the encrypted archive. Install the candidate manually. Verify the bundle ID is `com.thezensuite.ClipboardZen`, recording is off, the old pin and settings are absent and the previous archive is unchanged.
 
-Repeat from a disposable snapshot with denied key access, then one with both archive paths populated. Expect recording off, a visible error on open and identical before/after ciphertext checksums. Never replace a key. Restore the snapshot after each branch.
+Configure an exclusion and shortcut, enable recording and pin a new synthetic token. Check the pin, shortcut, exclusion and recording state after two launches. Repeat with recording off. With denied key access, expect recording off, a visible error on open and unchanged ciphertext. Never replace a key. Restore the snapshot after each case.
 
 ### CVZ-015 · Access to individual targets
 

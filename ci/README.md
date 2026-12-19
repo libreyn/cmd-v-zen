@@ -2,7 +2,7 @@
 
 ## Product identity
 
-Build and verify `ClipboardZen.app/Contents/MacOS/ClipboardZen` from `thezensuite/clipboard-zen`. The release DMG, checksum and v1 plugin keep the `CmdVZen` asset prefix for existing download clients. Local developer disk images use the display name. The signed legacy feed in `ci/legacy.xml` is byte-for-byte historical. Preserve the bundle IDs and signing account in `ZenApp.json`. The production feed remains `appcast-v2.xml`.
+Build and verify `ClipboardZen.app/Contents/MacOS/ClipboardZen` from `thezensuite/clipboard-zen`. The DMG, checksum and API 1 plugin use the ClipboardZen product name. Match the bundle ID in ZenApp.json when updating the external release controller and plugin catalog. The signed production feed is `appcast-v2.xml`, mirrored to `appcast.xml`.
 
 ## One-time setup
 
@@ -34,7 +34,7 @@ for field in APPLE_P12_PASSWORD APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID; do
 done
 ~~~
 
-Use the exact `sparkleSigningAccount` in ZenApp.json. Never generate a replacement. The following optional Bash example uses the pinned Sparkle tool from a trusted, resolved checkout. It exports this app's key only for the duration of the upload. Run it yourself once per product, only after verifying the target.
+The hosted workflow uses the existing release secret. A change to `sparkleSigningAccount` in ZenApp.json does not move local Keychain entries. Before signing locally, verify the configured account has the matching public key. Never generate a replacement. The following optional Bash example uses the pinned Sparkle tool from a trusted, resolved checkout. It exports this app's key only for the duration of the upload. Run it yourself once per product, only after verifying the target.
 
 ~~~bash
 (
@@ -61,7 +61,7 @@ A merge never publishes an app. Pull requests exercise all supported CI platform
 3. Run **publish** with that ID, the same main commit, previous tag and bump. A Linux job checks the successful signing run and manifest, verifies the four draft assets and promotes the rehearsed files. It refuses stale commits, changed tags, existing drafts or releases, mismatched versions and expired artifacts.
 4. Confirm the public tag, checksum, stapled ticket, Gatekeeper assessment, Sparkle signatures and website links. A new release requires a new commit.
 
-The legacy signed feed stays frozen. The new bundle uses appcast-v2.xml and its existing signing key. Marketing versions increase independently per app. Sparkle builds preserve the previous patch sequence, reserving 1,000 patch slots per minor and 1,000 minors per major. No version commit is needed.
+Both XML files must contain the same signed feed for the current bundle ID. Marketing versions increase independently per app. Sparkle builds preserve the previous patch sequence, reserving 1,000 patch slots per minor and 1,000 minors per major. No version commit is needed.
 
 ## Recovery
 

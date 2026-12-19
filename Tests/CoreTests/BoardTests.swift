@@ -14,7 +14,7 @@ final class BoardTests: XCTestCase {
         XCTAssertEqual(items.count, count)
         for item in items {
             XCTAssertTrue(item.types.contains(.init("org.clipboardzen.replay")))
-            XCTAssertTrue(item.types.contains(.init("com.thezensuite.cmdvzen.replay")))
+            XCTAssertTrue(item.types.contains(.init("com.thezensuite.clipboardzen.replay")))
         }
         XCTAssertNil(read())
     }

@@ -45,9 +45,7 @@ else
 fi
 ln -s /Applications "$stage/image/Applications"
 version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
-prefix=$name
-if [[ "$mode" == release ]]; then prefix=$(plutil -extract releaseAssetPrefix raw ZenApp.json); fi
-image="$prefix-$version-$(uname -m).dmg"
+image="$name-$version-$(uname -m).dmg"
 hdiutil create -quiet -volname "$name" -srcfolder "$stage/image" -format UDZO "$stage/$image"
 if [[ "$mode" == release ]]; then
     ./notarize.sh submit "$stage/$image"
