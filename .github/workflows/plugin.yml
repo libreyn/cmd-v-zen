@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with: &sdk
           repository: thezensuite/zen-suite
-          ref: 7de92661045b57f1162603d8064a7facb17388cf
+          ref: 79cfa54d8ef37342ca2d37cb297181f84481e4ef
           path: sdk
           persist-credentials: false
       - id: plan
