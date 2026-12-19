@@ -40,6 +40,8 @@ struct ClipPicker: View {
                     Button(model.message, action: model.settings).foregroundStyle(.orange)
                 } else if model.pauseUntil != nil {
                     Button(model.recordingStatus + " · Resume", action: model.resume).foregroundStyle(.orange)
+                } else if model.checkingCopy {
+                    Text("Checking new copy…").foregroundStyle(.secondary)
                 } else if !model.capture && !model.demo {
                     Button("Recording off · Open settings", action: model.settings).foregroundStyle(.orange)
                 }

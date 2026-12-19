@@ -33,7 +33,9 @@ final class ImageSearchTests: XCTestCase {
     @MainActor
     func testVisionReadsEnglishAndKoreanOnDevice() async throws {
         let korean = "\u{C2A4}\u{D0C0}\u{BC85}\u{C2A4}"
-        for (word, type) in [("PINEAPPLE", NSBitmapImageRep.FileType.png), (korean, .tiff), ("Latte " + korean, .png)] {
+        let card = "4242424242424242"
+        for (word, type) in [("PINEAPPLE", NSBitmapImageRep.FileType.png), (korean, .tiff),
+                             ("Latte " + korean, .png), (card, .png)] {
             let data = try fixture(word, type: type)
             let text: String?
             do {
@@ -50,6 +52,9 @@ final class ImageSearchTests: XCTestCase {
             }
             let compact = try XCTUnwrap(text).filter { !$0.isWhitespace }
             XCTAssertTrue(compact.localizedCaseInsensitiveContains(word.filter { !$0.isWhitespace }))
+            if word == card {
+                XCTAssertTrue(SensitiveContent.matches(try XCTUnwrap(text)))
+            }
             if type == .tiff {
                 let url = try localFile("Sample.tiff", data)
                 let model = makeModel(recognize: ImageText.recognize)
@@ -101,6 +106,7 @@ final class ImageSearchTests: XCTestCase {
         XCTAssertEqual(image.text, "Image · 960 × 160")
         model.pin(image)
         copy()
+        try await waitFor { !model.checkingCopy }
         XCTAssertEqual(model.results.map(\.id), [image.id])
         XCTAssertTrue(try XCTUnwrap(model.current).pinned)
         XCTAssertTrue(Board.write(image, to: board, plain: false))
@@ -212,6 +218,8 @@ final class ImageSearchTests: XCTestCase {
         copy("test.paused")
         model.resume()
         XCTAssertTrue(model.history.items.isEmpty)
+        // When filtering is off, the image remains immediately available for deletion.
+        model.ignoreSensitiveContent = false
         copy("test.canvas")
         await fulfillment(of: [started], timeout: 3)
         model.remove(try XCTUnwrap(model.current))
@@ -249,6 +257,7 @@ extension ImageSearchTests {
         }
         model.setRecording(true)
         copyFiles([url], into: model)
+        try await waitFor { !model.checkingCopy }
         let clip = try XCTUnwrap(model.current)
         XCTAssertEqual(clip.kind, .files)
         XCTAssertEqual(clip.paths, [url])
@@ -355,11 +364,97 @@ extension ImageSearchTests {
         let corrupt = try localFile("Invalid.jpg", Data("invalid".utf8))
         let missing = source.deletingLastPathComponent().appendingPathComponent("Missing.png")
         for path in [link, corrupt, missing] {
-            let result = await FinderImage.index([path]) { _ in XCTFail("Unexpected OCR"); return nil }
-            XCTAssertNil(result)
+            let result = await FinderImage.index([path], filtering: true) { _ in XCTFail("Unexpected OCR"); return nil }
+            guard case .original = result else { return XCTFail("Read an ineligible image") }
         }
-        let result = await FinderImage.index([source]) { _ in throw CocoaError(.featureUnsupported) }
-        XCTAssertEqual(result?.text, "")
-        XCTAssertNotNil(result?.thumbnail)
+        let result = await FinderImage.index([source], filtering: true) { _ in throw CocoaError(.featureUnsupported) }
+        guard case let .indexed(text, thumbnail) = result else { return XCTFail("Missing thumbnail") }
+        XCTAssertEqual(text, "")
+        XCTAssertNotNil(thumbnail)
+    }
+}
+
+extension ImageSearchTests {
+    @MainActor
+    func testSensitiveImageNeverEntersPickerOrArchiveEvenDuringForcedSave() async throws {
+        let started = expectation(description: "Waiting for recognition")
+        var release: CheckedContinuation<String?, Never>?
+        let model = makeModel { @MainActor _ in
+            await withCheckedContinuation { release = $0; started.fulfill() }
+        }
+        model.setRecording(true)
+        board.clearContents()
+        XCTAssertTrue(board.setString("Keep", forType: .string))
+        model.poll(now: Date()) { ("Editor", "test.editor") }
+        model.pin(try XCTUnwrap(model.current))
+        board.clearContents()
+        let pixels = try fixture("Sensitive")
+        XCTAssertTrue(board.setData(pixels, forType: .png))
+        model.poll(now: Date()) { ("Canvas", "test.canvas") }
+        await fulfillment(of: [started], timeout: 3)
+        XCTAssertTrue(model.checkingCopy)
+        XCTAssertEqual(model.results.map(\.text), ["Keep"])
+        model.save()
+        let vault = try Vault(root: root, bundle: "fixture") { _, _ in key }
+        try await waitFor { (try? vault.load().items.count) == 1 }
+        XCTAssertEqual(try vault.load().items.map(\.text), ["Keep"])
+        release?.resume(returning: String(repeating: "x", count: 5000) + "\n4242 4242 4242 4242")
+        try await waitFor { !model.checkingCopy }
+        XCTAssertEqual(board.data(forType: .png), pixels)
+        XCTAssertEqual(model.history.items.map(\.text), ["Keep"])
+        model.finish()
+        XCTAssertEqual(try vault.load().items.map(\.pinned), [true])
+    }
+
+    @MainActor
+    func testEntireFinderSelectionCheckedEvenBeyondSearchLimit() async throws {
+        let first = try fixture("One")
+        let a = try localFile("First.png", first)
+        let b = try localFile("Second.png", fixture("Two"))
+        let model = makeModel { $0 == first ? String(repeating: "a", count: 5000) : "-----BEGIN EC PRIVATE KEY-----" }
+        model.setRecording(true)
+        copyFiles([a, b], into: model)
+        try await waitFor { !model.checkingCopy }
+        XCTAssertTrue(model.history.items.isEmpty)
+        XCTAssertEqual(board.readObjects(forClasses: [NSURL.self]) as? [URL], [a, b])
+        model.finish()
+        let vault = try Vault(root: root, bundle: "fixture") { _, _ in key }
+        XCTAssertTrue(try vault.load().items.isEmpty)
+    }
+
+    @MainActor
+    func testOldPinnedImageSurvivesWithoutSensitiveSearchText() async throws {
+        let vault = try Vault(root: root, bundle: "fixture") { _, _ in key }
+        var old = History()
+        var pin = Clip(.image, "Image", source: "Test", data: Data([1]))
+        pin.pinned = true
+        old.insert(pin)
+        old.insert(Clip(.image, "Image", source: "Test", data: Data([2])))
+        try old.sealed(key: key).write(to: vault.location)
+        let model = makeModel { data in data == Data([1]) ? "4242424242424242" : "Public" }
+        model.setRecording(true)
+        model.query = "Public"
+        try await waitFor { model.current != nil }
+        model.query = "4242"
+        XCTAssertTrue(model.results.isEmpty)
+        model.finish()
+        let retained = try XCTUnwrap(vault.load().items.first { $0.id == pin.id })
+        XCTAssertTrue(retained.pinned)
+        XCTAssertNil(retained.imageText)
+    }
+
+    @MainActor
+    func testClearDiscardsPendingCopyEvenIfOCRFinishesLate() async throws {
+        var release: CheckedContinuation<String?, Never>?
+        let model = makeModel { @MainActor _ in await withCheckedContinuation { release = $0 } }
+        defer { model.finish() }
+        model.setRecording(true)
+        copyFiles([try localFile("Check.png", fixture("Fixture"))], into: model)
+        try await waitFor { release != nil }
+        model.apply(.clear(includePins: true))
+        release?.resume(returning: "Old")
+        await Task.yield()
+        XCTAssertFalse(model.checkingCopy)
+        XCTAssertTrue(model.history.items.isEmpty)
     }
 }

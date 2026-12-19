@@ -89,6 +89,11 @@ struct Settings: View {
     }
     @ViewBuilder var privacy: some View {
         Section {
+            Toggle("Ignore sensitive content", isOn: $model.ignoreSensitiveContent)
+        } footer: {
+            ZenHint("Checks new text and images for API keys, private keys and card numbers. Some secrets may still be saved.")
+        }
+        Section {
             ForEach(model.excludedIDs, id: \.self) { id in
                 HStack {
                     Text(applicationName(id) ?? id).lineLimit(1)
@@ -99,9 +104,7 @@ struct Settings: View {
                 }
             }
             Button("Add Application…", action: model.addExcluded)
-        } header: { Text("Excluded apps") } footer: {
-            ZenHint("New copies from these apps are skipped. Existing clips stay in history. Concealed and transient items are ignored.")
-        }
+        } header: { Text("Excluded apps") }
         Section {
             if model.mayHaveUnloadedHistory || model.history.items.contains(where: \.pinned) {
                 Button("Clear Unpinned History…") { model.apply(.clear(includePins: false)) }

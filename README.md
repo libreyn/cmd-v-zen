@@ -59,6 +59,12 @@ Change the shortcut if an app uses it for plain-text paste. Use the menu bar onl
 
 History is off at first launch. Recording checks the pasteboard every 350 ms and once just before the picker opens. Very rapid copies can be missed. App attribution uses the frontmost app at observation time, so exclusions are best effort. Pause recording before handling sensitive data. Standard concealed, transient and auto-generated markers are skipped. Unmarked secrets can still be saved.
 
+**Privacy → Ignore sensitive content** is on by default. It skips a new copy when local rules recognize a supported credential, a private key header or a payment card number. You can still paste directly with Command-V. Switching this off keeps app exclusions and protected clipboard markers in effect. Changing the setting never deletes existing history.
+
+- The rules check common GitHub, OpenAI, Anthropic, AWS, Google and Stripe formats, PEM and OpenPGP private key headers, and common card prefixes and lengths with a Luhn checksum. They do not guess passwords or filter short verification codes.
+- New images and large copies wait in memory while checked. The same rules cover text recognized by Apple Vision before it is shortened for search. A match skips the entire copy, including its preview and any other selected Finder images. Turning off recording or quitting discards pending checks.
+- Detection is best effort. An unsupported format, an unreadable file or an OCR error can leave a sensitive item in history. Only eligible Finder image selections are opened for recognition. If you need to keep something out of history, pause recording before copying it.
+
 Right-click the menu bar icon and choose **Pause for 10 Minutes** or **Pause Until Resumed**. You can still search history. The pause survives relaunch. Resume from the menu, picker or settings. Only copies made after recording resumes are eligible.
 
 The local archive uses AES-GCM with a key in the login Keychain. App preferences including excluded bundle IDs use UserDefaults. The app has no sync or analytics. Turning off recording keeps existing history.

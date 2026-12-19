@@ -211,3 +211,64 @@ final class RecordingTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: vault.location), ciphertext)
     }
 }
+
+extension RecordingTests {
+    func testSensitiveFilterIsDefaultOnAndNeverReplacesThePasteboard() throws {
+        let model = newModel()
+        model.setRecording(true)
+        let secret = "https://example.invalid/?token=ghp_" + String(repeating: "a", count: 36)
+        copy(secret)
+        let revision = board.changeCount
+        model.poll(now: Date()) { ("Editor", "test.editor") }
+        XCTAssertTrue(model.results.isEmpty)
+        XCTAssertEqual(board.changeCount, revision)
+        XCTAssertEqual(board.string(forType: .string), secret)
+        model.ignoreSensitiveContent = false
+        model.poll(now: Date()) { ("Editor", "test.editor") }
+        XCTAssertTrue(model.results.isEmpty)
+        copy(secret)
+        model.poll(now: Date()) { ("Passwords", "com.apple.Passwords") }
+        copy(secret)
+        board.setString("1", forType: .init("org.nspasteboard.ConcealedType"))
+        model.poll(now: Date()) { ("Editor", "test.editor") }
+        XCTAssertTrue(model.results.isEmpty)
+        copy(secret)
+        model.poll(now: Date()) { ("Editor", "test.editor") }
+        XCTAssertEqual(model.current?.text, secret)
+        model.ignoreSensitiveContent = true
+        copy("4242424242424242")
+        model.poll(now: Date()) { ("Editor", "test.editor") }
+        model.finish()
+        let reopened = newModel()
+        defer { reopened.finish() }
+        reopened.start()
+        XCTAssertTrue(reopened.ignoreSensitiveContent)
+        XCTAssertEqual(reopened.results.map(\.text), [secret])
+    }
+
+    @MainActor
+    func testLargeTextChecksPastTheFirstBlockWithoutLosingNewerCopies() async throws {
+        let model = newModel()
+        defer { model.finish() }
+        model.setRecording(true)
+        let note = String(repeating: "Synthetic entry\n", count: 4096)
+        for value in [note + "4242-4242-4242-4242", note, "Next"] {
+            copy(value)
+            model.poll(now: Date()) { ("Editor", "test.editor") }
+        }
+        XCTAssertEqual(model.current?.text, "Next")
+        for _ in 0..<500 where model.checkingCopy { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(model.checkingCopy)
+        XCTAssertEqual(model.history.items.map(\.text), ["Next", note])
+    }
+
+    func testRTFLinkIsCheckedEvenWithHarmlessVisibleText() {
+        let model = newModel()
+        defer { model.finish() }
+        model.setRecording(true)
+        copy("Link")
+        board.setData(Data(#"{\rtf1{\field{\*\fldinst HYPERLINK "https://example.invalid/4242424242424242"}{\fldrslt Link}}}"#.utf8), forType: .rtf)
+        model.poll(now: Date()) { ("Editor", "test.editor") }
+        XCTAssertTrue(model.history.items.isEmpty)
+    }
+}
